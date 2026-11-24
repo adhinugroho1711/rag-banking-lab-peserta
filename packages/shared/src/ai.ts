@@ -98,9 +98,32 @@ export function extractJson(text: string): string {
   return start >= 0 && end > start ? body.slice(start, end + 1) : body;
 }
 
+/**
+ * Embedding banyak teks sekaligus (dibatch).
+ * Parameter `dimensions` hanya dikirim ke model text-embedding-3-*; model lain
+ * (bge-m3, multilingual-e5-large) memang sudah 1024 dimensi.
+ */
 export async function embed(texts: string[], batchSize = 64): Promise<number[][]> {
-  // TODO Lab 3: panggil embeddingClient.embeddings.create() per batch. Lihat docs/labs/lab-3.md langkah 1.
-  throw new Error("TODO Lab 3: implementasikan embed()");
+  const out: number[][] = [];
+  const sendDimensions = config.EMBEDDING_MODEL.startsWith("text-embedding-3");
+  for (let i = 0; i < texts.length; i += batchSize) {
+    const batch = texts.slice(i, i + batchSize);
+    const res = await embeddingClient.embeddings.create({
+      model: config.EMBEDDING_MODEL,
+      input: batch,
+      ...(sendDimensions ? { dimensions: config.EMBEDDING_DIMENSIONS } : {}),
+    });
+    for (const item of res.data.sort((a, b) => a.index - b.index)) {
+      if (item.embedding.length !== config.EMBEDDING_DIMENSIONS) {
+        throw new Error(
+          `Model ${config.EMBEDDING_MODEL} menghasilkan ${item.embedding.length} dimensi, ` +
+            `sedangkan kolom chunks.embedding ${config.EMBEDDING_DIMENSIONS} dimensi.`,
+        );
+      }
+      out.push(item.embedding);
+    }
+  }
+  return out;
 }
 
 export async function embedOne(text: string): Promise<number[]> {
