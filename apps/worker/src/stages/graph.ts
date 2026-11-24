@@ -18,7 +18,25 @@ export const GRAPH_SCHEMA = {
 const MAX_CHUNKS = 40;
 
 export async function graphStage(ctx: PipelineContext): Promise<StageResult> {
-  // TODO Lab 5: LLMGraphTransformer -> Neo4jGraph.addGraphDocuments(). Lihat docs/labs/lab-5.md.
-  void [Document, LLMGraphTransformer, Neo4jGraph, inArray, createChatModel, config, chunks, db, ctx, MAX_CHUNKS];
-  return { skipped: true, message: "Belum diimplementasikan (Lab 5)" };
+  const rows = await db
+    .select({ id: chunks.id, content: chunks.content })
+    .from(chunks)
+    .where(inArray(chunks.id, ctx.chunkIds.slice(0, MAX_CHUNKS)));
+
+  const transformer = new LLMGraphTransformer({ llm: createChatModel({ temperature: 0 }), ...GRAPH_SCHEMA });
+  const docs = rows.map(
+    (r) => new Document({ pageContent: r.content, metadata: { documentId: ctx.doc.id, title: ctx.doc.title, chunkId: r.id } }),
+  );
+  const graphDocs = await transformer.convertToGraphDocuments(docs);
+
+  const graph = await Neo4jGraph.initialize({ url: config.NEO4J_URL, username: config.NEO4J_USER, password: config.NEO4J_PASSWORD });
+  try {
+    await graph.query("MATCH (d:Document {documentId: $id}) DETACH DELETE d", { id: ctx.doc.id });
+    await graph.addGraphDocuments(graphDocs, { baseEntityLabel: true, includeSource: true });
+  } finally {
+    await graph.close();
+  }
+  const nodes = graphDocs.reduce((n, g) => n + g.nodes.length, 0);
+  const rels = graphDocs.reduce((n, g) => n + g.relationships.length, 0);
+  return { message: `${nodes} entitas, ${rels} relasi ke Neo4j`, detail: { chunks: rows.length, nodes, relationships: rels } };
 }

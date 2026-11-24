@@ -80,8 +80,17 @@ async function router(state: RagStateType): Promise<Partial<RagStateType>> {
 
 async function retrieveNode(state: RagStateType): Promise<Partial<RagStateType>> {
   const retrieved = await retrieve(state.query || state.question, { mode: state.searchMode, k: 6, role: state.role });
-  void graphContext; void db; void documents; void sql;
-  return { retrieved, attempts: state.attempts + 1 };
+  let graphFacts: GraphFact[] = [];
+  try {
+    const allowed = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(sql`${state.role} = ANY(${documents.accessRoles})`);
+    graphFacts = await graphContext(state.query || state.question, allowed.map((d) => d.id));
+  } catch (err) {
+    console.warn("[graph] dilewati:", (err as Error).message);
+  }
+  return { retrieved, graphFacts, attempts: state.attempts + 1 };
 }
 
 const gradeSchema = z.object({ relevant: z.array(z.number().int()) });
@@ -157,7 +166,9 @@ async function generate(state: RagStateType, config?: RunnableConfig): Promise<P
       return `<dokumen nomor="${i + 1}" judul="${c.title}"${loc ? ` lokasi="${loc}"` : ""}>\n${clean.text}\n</dokumen>`;
     })
     .join("\n\n");
-  const facts = "";
+  const facts = state.graphFacts.length
+    ? `\n\n<graf_pengetahuan>\n${state.graphFacts.map((f) => `${f.source} -[${f.relation}]-> ${f.target}`).join("\n")}\n</graf_pengetahuan>`
+    : "";
 
   const messages: BaseMessage[] = [
     new SystemMessage(SYSTEM_PROMPT),

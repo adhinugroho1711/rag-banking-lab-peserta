@@ -23,8 +23,9 @@ app.get("/", (_req, res) => res.json({ name: "rag-banking-lab api", status: "ok"
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapi));
 
-// TODO Lab 5: pasang rate limiting untuk /api/chat dan /api/llm (express-rate-limit)
-void rateLimit;
+// Rate limiting: batasi pemakaian LLM per IP (mencegah biaya membengkak / LLM10 Unbounded Consumption)
+app.use("/api/chat", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false }));
+app.use("/api/llm", rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
