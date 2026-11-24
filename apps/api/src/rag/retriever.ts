@@ -39,7 +39,7 @@ function toRetrieved(r: Row, scores: RetrievedChunk["scores"]): RetrievedChunk {
 
 /** Filter umum: hanya dokumen ready, model embedding aktif, dan (Lab 4) role user. */
 function filters(opts: RetrieveOptions): SQL {
-  const roleFilter = sql``; // TODO Lab 4: tambahkan filter `AND <role> = ANY(d.access_roles)`
+  const roleFilter = opts.role ? sql`AND ${opts.role} = ANY(d.access_roles)` : sql``;
   const categoryFilter = opts.category ? sql`AND d.category = ${opts.category}` : sql``;
   return sql`d.status = 'ready' ${roleFilter} ${categoryFilter}`;
 }

@@ -36,8 +36,27 @@ export type ChatEvent =
  * EventSource bawaan browser hanya mendukung GET, jadi stream dibaca manual dengan fetch + ReadableStream.
  */
 export async function streamChat(body: { question: string; sessionId?: string }, onEvent: (e: ChatEvent) => void) {
-  // TODO Lab 4: fetch POST /api/chat, baca res.body dengan getReader(), pecah per "\n\n",
-  // parse baris "data: {...}" lalu panggil onEvent(). Lihat docs/labs/lab-4.md langkah 7.
-  void body;
-  onEvent({ type: "error", message: "TODO Lab 4: streamChat belum diimplementasikan" });
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    // setiap event SSE dipisahkan baris kosong
+    let idx: number;
+    while ((idx = buffer.indexOf("\n\n")) >= 0) {
+      const raw = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const dataLine = raw.split("\n").find((l) => l.startsWith("data: "));
+      if (dataLine) onEvent(JSON.parse(dataLine.slice(6)) as ChatEvent);
+    }
+  }
 }

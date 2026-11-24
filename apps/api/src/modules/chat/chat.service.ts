@@ -36,8 +36,67 @@ export async function runChat(
   input: ChatInput,
   emit: (e: ChatEvent) => void = () => {},
 ): Promise<{ sessionId: string; state: RagStateType; latencyMs: number }> {
-  // TODO Lab 4: buat/ambil sesi, muat riwayat, jalankan getRagGraph().stream(...),
-  // kirim event token/status/citations/final, simpan chat_messages dan audit_logs.
-  void [asc, config, auditLogs, chatMessages, chatSessions, getRagGraph, tracingCallbacks, emit];
-  throw new Error("TODO Lab 4: implementasikan runChat()");
+  const started = Date.now();
+  const session = await getOrCreateSession(input.user.id, input.sessionId, input.question);
+  emit({ type: "session", sessionId: session.id });
+
+  const history = (
+    await db
+      .select({ role: chatMessages.role, content: chatMessages.content })
+      .from(chatMessages)
+      .where(eq(chatMessages.sessionId, session.id))
+      .orderBy(asc(chatMessages.createdAt))
+  ).slice(-10);
+
+  await db.insert(chatMessages).values({ sessionId: session.id, role: "user", content: input.question });
+
+  const graph = getRagGraph();
+  let final: RagStateType | null = null;
+  const stream = await graph.stream(
+    { question: input.question, history, role: input.user.role, searchMode: input.searchMode ?? "hybrid" },
+    {
+      streamMode: ["messages", "updates", "values"],
+      callbacks: tracingCallbacks({ userId: input.user.id, sessionId: session.id, role: input.user.role }),
+      runName: "rag-chat",
+    },
+  );
+  for await (const [mode, chunk] of stream as AsyncIterable<[string, any]>) {
+    if (mode === "messages") {
+      const [msg, meta] = chunk;
+      if ((meta?.langgraph_node === "generate" || meta?.langgraph_node === "smalltalk") && typeof msg.content === "string" && msg.content) {
+        emit({ type: "token", text: msg.content });
+      }
+    } else if (mode === "updates") {
+      for (const node of Object.keys(chunk)) {
+        emit({ type: "status", node });
+        if (node === "generate") emit({ type: "citations", citations: chunk[node].citations ?? [] });
+      }
+    } else if (mode === "values") {
+      final = chunk as RagStateType;
+    }
+  }
+  if (!final) throw new Error("Agent tidak menghasilkan jawaban");
+
+  const [assistant] = await db
+    .insert(chatMessages)
+    .values({ sessionId: session.id, role: "assistant", content: final.answer, citations: final.citations })
+    .returning();
+  await db.update(chatSessions).set({ updatedAt: new Date() }).where(eq(chatSessions.id, session.id));
+
+  // Audit log: siapa bertanya apa, chunk mana yang dipakai, guardrail apa yang aktif
+  await db.insert(auditLogs).values({
+    userId: input.user.id,
+    userRole: input.user.role,
+    action: final.route === "diblokir" ? "chat_blocked" : "chat",
+    sessionId: session.id,
+    question: input.question,
+    answer: final.answer,
+    retrievedChunkIds: final.retrieved.map((c) => c.id),
+    guardrail: { input: final.inputVerdict, flags: final.flags, route: final.route },
+    model: config.LLM_MODEL,
+    latencyMs: Date.now() - started,
+  });
+
+  emit({ type: "final", answer: final.answer, citations: final.citations, flags: final.flags, messageId: assistant!.id });
+  return { sessionId: session.id, state: final, latencyMs: Date.now() - started };
 }
