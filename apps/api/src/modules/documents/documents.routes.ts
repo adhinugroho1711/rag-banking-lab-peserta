@@ -56,10 +56,10 @@ const metaSchema = z.object({
 });
 
 async function startIngestion(documentId: string) {
-  // TODO Lab 2: reset status dokumen lalu kirim job ke antrean pg-boss dengan enqueueIngest(documentId).
-  void enqueueIngest;
-  console.warn(`[TODO Lab 2] dokumen ${documentId} belum dikirim ke antrean`);
-  return null;
+  await db.delete(ingestionJobs).where(eq(ingestionJobs.documentId, documentId));
+  await db.update(documents).set({ status: "queued", error: null, updatedAt: new Date() }).where(eq(documents.id, documentId));
+  const jobId = await enqueueIngest(documentId);
+  return jobId;
 }
 
 // ------------------------------------------------------------------ upload
