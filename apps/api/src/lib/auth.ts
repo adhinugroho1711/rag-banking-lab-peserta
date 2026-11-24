@@ -40,8 +40,11 @@ export async function verifyToken(req: Request, res: Response, next: NextFunctio
  * Middleware otorisasi berbasis role. Contoh: router.get("/", verifyToken, requireRole("admin"), handler)
  */
 export function requireRole(...roles: Role[]) {
-  // TODO Lab 1: tolak (403) jika req.user.role tidak termasuk dalam `roles`.
   return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized" });
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: `Hanya untuk role: ${roles.join(", ")}` });
+    }
     next();
   };
 }

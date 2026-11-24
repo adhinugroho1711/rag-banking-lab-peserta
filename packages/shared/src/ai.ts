@@ -21,22 +21,72 @@ export const modelInfo = {
   embedding: { baseURL: config.EMBEDDING_BASE_URL, model: config.EMBEDDING_MODEL, dimensions: config.EMBEDDING_DIMENSIONS },
 };
 
-// TODO Lab 1: buat client OpenAI-compatible untuk LLM dan embedding,
-// lalu implementasikan chat() dan chatJson(). Lihat docs/labs/lab-1.md langkah 4.
-export const llmClient = null as unknown as OpenAI;
-export const embeddingClient = null as unknown as OpenAI;
+/** Client untuk chat completions. Hanya baseURL dan apiKey yang membedakan provider. */
+export const llmClient = new OpenAI({
+  baseURL: config.LLM_BASE_URL,
+  apiKey: config.LLM_API_KEY || "not-needed",
+});
 
+/** Client untuk embeddings, dikonfigurasi terpisah dari LLM. */
+export const embeddingClient = new OpenAI({
+  baseURL: config.EMBEDDING_BASE_URL,
+  apiKey: config.EMBEDDING_API_KEY || "not-needed",
+});
+
+/** Panggil chat completion dan kembalikan teks jawaban. */
 export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Promise<ChatResult> {
-  throw new Error("TODO Lab 1: implementasikan chat()");
+  const res = await llmClient.chat.completions.create({
+    model: opts.model ?? config.LLM_MODEL,
+    messages,
+    temperature: opts.temperature ?? 0.2,
+    max_tokens: opts.maxTokens,
+  });
+  return {
+    content: res.choices[0]?.message?.content ?? "",
+    model: res.model,
+    usage: res.usage,
+  };
 }
 
+/**
+ * Structured output: minta jawaban JSON yang sesuai skema Zod.
+ * 1) coba response_format json_schema (OpenAI, Ollama >= 0.5, vLLM)
+ * 2) jika provider menolak, turun ke json_object + skema di system prompt
+ * 3) selalu validasi ulang dengan Zod, karena model open-source tidak selalu patuh.
+ */
 export async function chatJson<T extends z.ZodType>(
   messages: ChatMessage[],
   schema: T,
   name = "output",
   opts: ChatOptions = {},
 ): Promise<{ data: z.infer<T>; model: string; usage?: OpenAI.CompletionUsage }> {
-  throw new Error("TODO Lab 1: implementasikan chatJson()");
+  const jsonSchema = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
+  const model = opts.model ?? config.LLM_MODEL;
+
+  let res: OpenAI.Chat.Completions.ChatCompletion;
+  try {
+    res = await llmClient.chat.completions.create({
+      model,
+      messages,
+      temperature: opts.temperature ?? 0,
+      response_format: { type: "json_schema", json_schema: { name, schema: jsonSchema, strict: false } },
+    });
+  } catch (err) {
+    if (!(err instanceof OpenAI.APIError) || err.status !== 400) throw err;
+    res = await llmClient.chat.completions.create({
+      model,
+      temperature: opts.temperature ?? 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: `Balas HANYA dengan JSON valid sesuai JSON Schema berikut:\n${JSON.stringify(jsonSchema)}` },
+        ...messages,
+      ],
+    });
+  }
+
+  const raw = res.choices[0]?.message?.content ?? "{}";
+  const data = schema.parse(JSON.parse(extractJson(raw)));
+  return { data, model: res.model, usage: res.usage };
 }
 
 /** Ambil blok JSON pertama dari teks (beberapa model membungkusnya dengan ```json). */
