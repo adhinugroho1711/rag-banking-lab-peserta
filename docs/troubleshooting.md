@@ -1,0 +1,17 @@
+# Troubleshooting
+
+| Gejala | Penyebab umum | Solusi |
+|---|---|---|
+| `Konfigurasi .env tidak valid` | `.env` belum dibuat atau `JWT_SECRET` < 8 karakter | `cp .env.example .env` lalu lengkapi |
+| `ECONNREFUSED 5432` | Postgres belum jalan | `docker compose up -d postgres` |
+| `type "vector" does not exist` | Extension pgvector belum aktif | Pastikan image `pgvector/pgvector:pg17`; migrasi pertama menjalankan `CREATE EXTENSION vector` |
+| Dokumen tetap `queued` | Worker tidak jalan atau `startIngestion` masih TODO | `bun run dev:worker`; selesaikan Lab 2 langkah 2 |
+| Tahap gagal `TODO Lab N` | Bagian lab belum dikerjakan | Kerjakan langkah lab, atau checkout `dayN-solution` |
+| `Presidio tidak bisa dihubungi` di log | Container presidio belum siap (startup ~30 detik) | Tunggu lalu klik **Proses ulang**; pipeline otomatis memakai fallback regex |
+| OCR lambat | Tesseract berjalan di CPU | Normal 5-15 detik per halaman; aktifkan Docling (`docker compose --profile docling up -d`) |
+| `menghasilkan 1536 dimensi` | Model embedding bukan 1024 dimensi | Pakai `text-embedding-3-*` (dipotong otomatis), `bge-m3`, atau model 1024 lain |
+| Search kosong setelah ganti model embedding | Chunk lama memakai model lain | `bun run reindex` |
+| `401 Unauthorized` / 429 dari OpenAI | API key salah atau kuota habis | Cek `LLM_API_KEY`; turunkan jumlah request |
+| Model lokal sangat lambat | RAM penuh (Neo4j + Langfuse + model 7B) | Matikan profile `day5` saat memakai model lokal |
+| Validasi Zod gagal di model lokal | Model tidak patuh JSON schema | Wajar; bahas di sesi. Coba model lebih besar atau `temperature: 0` |
+| Streaming chat muncul sekaligus | Proxy mem-buffer SSE | Di produksi `nginx.conf` sudah `proxy_buffering off` |

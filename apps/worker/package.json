@@ -1,0 +1,30 @@
+{
+  "name": "@rag/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@langchain/community": "^1.0.0",
+    "@langchain/core": "^1.1.0",
+    "@langchain/textsplitters": "^1.0.0",
+    "@napi-rs/canvas": "^0.1",
+    "@rag/shared": "workspace:*",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/ind": "^1.0.0",
+    "drizzle-orm": "^0.45.4",
+    "mammoth": "^1.11.0",
+    "neo4j-driver": "^5.28.0",
+    "tesseract.js": "^6.0.1",
+    "unpdf": "^1.4.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.3"
+  }
+}

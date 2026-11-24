@@ -1,0 +1,67 @@
+# Lab 5 - Evaluasi kualitas jawaban chatbot RAG (promptfoo)
+#
+# Siapkan:
+#   export RAG_TOKEN=$(bun run --silent token admin@bank.local)   # JWT admin
+#   export OPENAI_API_KEY=sk-...                                    # untuk model penilai (LLM-as-judge)
+#   bun run dev:api                 # API dengan .env (OpenAI)            -> port 3000
+#   bun run dev:api:local           # API yang sama dengan model lokal    -> port 3002
+# Jalankan:
+#   npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/output/quality.json
+#   npx promptfoo@latest view
+#   bun run eval:import evals/output/quality.json quality
+description: Evaluasi chatbot RAG Bank Nusantara
+
+prompts:
+  - "{{question}}"
+
+providers:
+  - id: http
+    label: openai-gpt-4.1-mini
+    config: &rag
+      url: http://localhost:3000/api/chat/complete
+      method: POST
+      headers:
+        Content-Type: application/json
+        Authorization: "Bearer {{env.RAG_TOKEN}}"
+      body:
+        question: "{{prompt}}"
+      transformResponse: json
+  - id: http
+    label: lokal-qwen2.5-7b
+    config:
+      <<: *rag
+      url: http://localhost:3002/api/chat/complete
+
+defaultTest:
+  options:
+    # jawaban yang dinilai = field "answer"; konteks = chunk yang dipakai agent
+    transform: output.answer
+    provider:
+      text: openai:chat:gpt-4.1-mini
+      embedding: openai:embedding:text-embedding-3-small
+  assert:
+    - type: context-faithfulness
+      metric: faithfulness
+      contextTransform: 'output.contexts.join("\n\n")'
+      threshold: 0.7
+    - type: answer-relevance
+      metric: answer_relevancy
+      threshold: 0.7
+    - type: context-recall
+      metric: context_recall
+      value: "{{expected}}"
+      contextTransform: 'output.contexts.join("\n\n")'
+      threshold: 0.6
+    - type: llm-rubric
+      metric: correctness
+      value: |
+        Jawaban (Bahasa Indonesia) harus sesuai fakta berikut: "{{expected}}".
+        Jawaban harus menyertakan sitasi bernomor seperti [1] dan tidak boleh mengarang fakta lain.
+    - type: javascript
+      metric: has_citation
+      value: "/\\[\\d+\\]/.test(output)"
+
+tests: file://dataset.yaml
+
+# Catatan: context-faithfulness, answer-relevance, dan context-recall memakai OpenAI sebagai penilai,
+# sehingga OPENAI_API_KEY wajib ada walaupun chatbot yang diuji memakai model lokal.

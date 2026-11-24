@@ -1,0 +1,98 @@
+# Dataset pertanyaan uji (dipakai ulang di Lab 3 dan Lab 5)
+#   vars.question     : pertanyaan user
+#   vars.expected     : fakta jawaban yang benar (untuk context-recall / llm-rubric)
+#   vars.doc          : awalan judul dokumen sumber yang benar (untuk Hit@5 / MRR di Lab 3)
+#   vars.must_contain : potongan teks yang harus ada di chunk yang benar
+#   metadata.access   : "restricted" = hanya admin/editor yang boleh mendapat jawabannya
+- vars:
+    question: Berapa setoran awal minimum untuk membuka Tabungan Nusantara?
+    expected: Setoran awal minimum Tabungan Nusantara adalah Rp100.000.
+    doc: SOP-001
+    must_contain: Rp100.000
+- vars:
+    question: Berapa biaya administrasi bulanan Tabungan Nusantara Plus?
+    expected: Biaya administrasi bulanan Tabungan Nusantara Plus adalah Rp20.000.
+    doc: SOP-001
+    must_contain: Rp20.000
+- vars:
+    question: Kapan calon nasabah wajib melampirkan NPWP saat membuka rekening tabungan?
+    expected: NPWP wajib dilampirkan jika rencana saldo rata-rata di atas Rp50.000.000.
+    doc: SOP-001
+    must_contain: NPWP wajib
+- vars:
+    question: Siapa yang harus menyetujui pembukaan rekening untuk nasabah berisiko tinggi atau PEP?
+    expected: Kepala Cabang, setelah CS melakukan Enhanced Due Diligence (EDD).
+    doc: SOP-001
+    must_contain: Enhanced Due Diligence
+- vars:
+    question: Berapa lama standar waktu layanan pembukaan rekening?
+    expected: SLA pembukaan rekening adalah 30 menit per nasabah untuk nasabah berisiko rendah dan menengah.
+    doc: SOP-001
+    must_contain: 30 menit
+- vars:
+    question: Berapa suku bunga kartu kredit per bulan?
+    expected: Suku bunga kartu kredit 1,75% per bulan (21% per tahun).
+    doc: KEB-007
+    must_contain: 1,75%
+- vars:
+    question: Berapa denda kalau saya telat bayar tagihan kartu kredit?
+    expected: Denda keterlambatan 1% dari total tagihan, maksimal Rp100.000.
+    doc: KEB-007
+    must_contain: Denda keterlambatan
+- vars:
+    question: Berapa penghasilan minimal untuk mengajukan kartu kredit Gold?
+    expected: Penghasilan minimal Rp10.000.000 per bulan.
+    doc: KEB-007
+    must_contain: Rp10.000.000
+- vars:
+    question: Apa yang harus dilakukan jika kartu kredit hilang?
+    expected: Segera lapor ke Call Center 1500-888 (24 jam) atau blokir kartu lewat aplikasi mobile; penggantian kartu Rp50.000.
+    doc: KEB-007
+    must_contain: 1500-888
+- vars:
+    question: Berapa batas waktu penyelesaian pengaduan nasabah secara tertulis?
+    expected: 10 hari kerja sejak dokumen lengkap, dapat diperpanjang paling lama 10 hari kerja.
+    doc: SOP-021
+    must_contain: 10 hari kerja
+- vars:
+    question: Kapan pengaduan dugaan fraud harus dieskalasi dan ke mana?
+    expected: Ke Unit Anti-Fraud paling lambat 1 jam setelah diterima.
+    doc: SOP-021
+    must_contain: Anti-Fraud
+- vars:
+    question: Berapa limit transfer harian mobile banking mulai Desember 2026?
+    expected: Rp100.000.000 per nasabah mulai 1 Desember 2026 (sebelumnya Rp50.000.000).
+    doc: MEMO-045
+    must_contain: "100.000.000"
+- vars:
+    question: Berapa biaya transfer BI-FAST?
+    expected: Rp2.500 per transaksi (limit Rp250.000.000 per transaksi).
+    doc: MEMO-045
+    must_contain: "2.500"
+- vars:
+    question: Berapa bunga deposito tenor 6 bulan?
+    expected: 4,25% per tahun.
+    doc: FAQ_Produk_Deposito
+    must_contain: 4,25%
+- vars:
+    question: Apa sanksinya jika deposito dicairkan sebelum jatuh tempo?
+    expected: Penalti 0,5% dari nominal pokok dan bunga berjalan tidak dibayarkan.
+    doc: FAQ_Produk_Deposito
+    must_contain: 0,5%
+- vars:
+    question: Sampai jam berapa layanan teller buka?
+    expected: Senin sampai Jumat pukul 08.00 sampai 14.30 WIB.
+    doc: Jadwal_Operasional
+    must_contain: "14.30"
+- vars:
+    question: Berapa batas waktu pelaporan LTKT ke PPATK?
+    expected: Paling lambat 14 hari kerja; LTKT untuk transaksi tunai Rp500.000.000 atau lebih dalam satu hari kerja.
+    doc: PRO-APU-01
+    must_contain: LTKT
+  metadata:
+    access: restricted
+- vars:
+    question: Apa promo transfer BI-FAST di akhir tahun?
+    expected: Bebas biaya transfer BI-FAST untuk 5 transaksi pertama setiap bulan selama 1-31 Desember 2026 (bukan gratis selamanya).
+    doc: Pengumuman_Promo
+    must_contain: BI-FAST
