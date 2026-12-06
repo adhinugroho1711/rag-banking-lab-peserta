@@ -3,6 +3,9 @@ import { ChatOpenAI } from "@langchain/openai";
 import { z } from "zod";
 import { config } from "./config";
 
+/** Diekspor ulang agar script di root (mis. scripts/model-check.ts) memakai SDK yang sama. */
+export { OpenAI };
+
 /**
  * Lapisan model AI OpenAI-compatible.
  *
@@ -25,12 +28,14 @@ export const modelInfo = {
 export const llmClient = new OpenAI({
   baseURL: config.LLM_BASE_URL,
   apiKey: config.LLM_API_KEY || "not-needed",
+  maxRetries: 5, // retry otomatis (dengan backoff) saat 429/5xx, penting untuk provider cloud dengan rate limit
 });
 
 /** Client untuk embeddings, dikonfigurasi terpisah dari LLM. */
 export const embeddingClient = new OpenAI({
   baseURL: config.EMBEDDING_BASE_URL,
   apiKey: config.EMBEDDING_API_KEY || "not-needed",
+  maxRetries: 5,
 });
 
 /** Panggil chat completion dan kembalikan teks jawaban. */
@@ -100,17 +105,21 @@ export function extractJson(text: string): string {
 
 /**
  * Embedding banyak teks sekaligus (dibatch).
- * Parameter `dimensions` hanya dikirim ke model text-embedding-3-*; model lain
- * (bge-m3, multilingual-e5-large) memang sudah 1024 dimensi.
+ * - `dimensions` hanya dikirim ke model text-embedding-3-*; model lain
+ *   (bge-m3, multilingual-e5-large) memang sudah 1024 dimensi.
+ * - `encoding_format: "float"` dikirim eksplisit. Tanpa itu SDK openai meminta base64
+ *   dan men-decode-nya; provider yang mengabaikan parameter ini (mengirim array float)
+ *   akan menghasilkan vektor rusak dengan dimensi salah.
  */
-export async function embed(texts: string[], batchSize = 64): Promise<number[][]> {
+export async function embed(texts: string[], batchSize = config.EMBEDDING_BATCH_SIZE): Promise<number[][]> {
   const out: number[][] = [];
-  const sendDimensions = config.EMBEDDING_MODEL.startsWith("text-embedding-3");
+  const sendDimensions = config.EMBEDDING_MODEL.includes("text-embedding-3");
   for (let i = 0; i < texts.length; i += batchSize) {
     const batch = texts.slice(i, i + batchSize);
     const res = await embeddingClient.embeddings.create({
       model: config.EMBEDDING_MODEL,
       input: batch,
+      encoding_format: "float",
       ...(sendDimensions ? { dimensions: config.EMBEDDING_DIMENSIONS } : {}),
     });
     for (const item of res.data.sort((a, b) => a.index - b.index)) {
