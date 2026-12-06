@@ -19,7 +19,8 @@
     "reindex": "bun --env-file=.env scripts/reindex.ts",
     "eval:import": "bun --env-file=.env scripts/import-eval.ts",
     "dev:api:local": "PORT=3002 LLM_BASE_URL=http://localhost:11434/v1 LLM_API_KEY=ollama LLM_MODEL=qwen2.5:7b-instruct bun run --cwd apps/api dev",
-    "token": "bun --env-file=.env scripts/token.ts"
+    "token": "bun --env-file=.env scripts/token.ts",
+    "model:check": "bun --env-file=.env scripts/model-check.ts"
   },
   "dependencies": {
     "jsonwebtoken": "^9.0.2"
