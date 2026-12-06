@@ -109,11 +109,13 @@ Prinsipnya: **seluruh aplikasi hanya memanggil model lewat modul ini**. Provider
 export const llmClient = new OpenAI({
   baseURL: config.LLM_BASE_URL,
   apiKey: config.LLM_API_KEY || "not-needed",
+  maxRetries: 5, // retry dengan backoff saat 429/5xx (provider cloud)
 });
 
 export const embeddingClient = new OpenAI({
   baseURL: config.EMBEDDING_BASE_URL,
   apiKey: config.EMBEDDING_API_KEY || "not-needed",
+  maxRetries: 5,
 });
 ```
 
@@ -268,7 +270,7 @@ Restart `bun run dev:api`, lalu ulangi ketiga mode di LLM Playground. Catat di t
 Opsional:
 
 - Model GGUF langsung dari Hugging Face: `ollama pull hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M`, lalu `LLM_MODEL=hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M`. Cek lisensinya di halaman model.
-- Hugging Face Inference Providers: `LLM_BASE_URL=https://router.huggingface.co/v1`, `LLM_API_KEY=hf_...`, `LLM_MODEL=Qwen/Qwen2.5-72B-Instruct`.
+- Model Hugging Face di **cloud** (tanpa unduh, tanpa GPU) lewat Inference Providers: `LLM_BASE_URL=https://router.huggingface.co/v1`, `LLM_API_KEY=hf_...`, `LLM_MODEL=Qwen/Qwen2.5-72B-Instruct`. Token HF harus *fine-grained* dengan izin **Make calls to Inference Providers** dan akun perlu kredit (PRO dapat US$2/bulan, akun gratis tidak). Cek dengan `bun run model:check`. Catatan: ini model open-source, tetapi datanya tetap keluar ke pihak ketiga, sama seperti OpenAI.
 
 Kembalikan `.env` ke OpenAI setelah selesai (Lab 2-4 memakai OpenAI sebagai default).
 

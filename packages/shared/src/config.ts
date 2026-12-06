@@ -19,6 +19,8 @@ const schema = z.object({
   EMBEDDING_API_KEY: z.string().default(""),
   EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   EMBEDDING_DIMENSIONS: z.coerce.number().default(1024),
+  /** Jumlah teks per request embedding. Turunkan (mis. 16) jika provider cloud membatasi ukuran request. */
+  EMBEDDING_BATCH_SIZE: z.coerce.number().int().positive().default(64),
 
   PRESIDIO_ANALYZER_URL: z.string().default(""),
   PRESIDIO_ANONYMIZER_URL: z.string().default(""),
