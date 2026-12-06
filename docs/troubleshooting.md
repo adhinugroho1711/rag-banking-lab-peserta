@@ -12,6 +12,10 @@
 | `menghasilkan 1536 dimensi` | Model embedding bukan 1024 dimensi | Pakai `text-embedding-3-*` (dipotong otomatis), `bge-m3`, atau model 1024 lain |
 | Search kosong setelah ganti model embedding | Chunk lama memakai model lain | `bun run reindex` |
 | `401 Unauthorized` / 429 dari OpenAI | API key salah atau kuota habis | Cek `LLM_API_KEY`; turunkan jumlah request |
+| `401`/`403` dari `router.huggingface.co` | Token HF tidak punya izin Inference Providers | Buat token *fine-grained* dengan izin **Make calls to Inference Providers** |
+| `402` dari Hugging Face | Kredit Inference Providers habis / akun gratis | Isi kredit atau PRO; lihat `docs/model-providers.md` |
+| `404` untuk embedding di Hugging Face | Model/endpoint embedding tidak tersedia di router | `bun run model:check`; pakai Inference Endpoints (TEI) atau Ollama |
+| `menghasilkan 256 dimensi` (seharusnya 1024) | Provider mengabaikan `encoding_format` base64 | Pastikan `embed()` mengirim `encoding_format: "float"` |
 | Model lokal sangat lambat | RAM penuh (Neo4j + Langfuse + model 7B) | Matikan profile `day5` saat memakai model lokal |
 | Validasi Zod gagal di model lokal | Model tidak patuh JSON schema | Wajar; bahas di sesi. Coba model lebih besar atau `temperature: 0` |
 | Streaming chat muncul sekaligus | Proxy mem-buffer SSE | Di produksi `nginx.conf` sudah `proxy_buffering off` |
