@@ -26,14 +26,15 @@ Yang sudah disediakan: kolom `chunks.embedding vector(1024)` dengan index **HNSW
 ## Langkah 1 - `embed()` di `packages/shared/src/ai.ts`
 
 ```ts
-export async function embed(texts: string[], batchSize = 64): Promise<number[][]> {
+export async function embed(texts: string[], batchSize = config.EMBEDDING_BATCH_SIZE): Promise<number[][]> {
   const out: number[][] = [];
-  const sendDimensions = config.EMBEDDING_MODEL.startsWith("text-embedding-3");
+  const sendDimensions = config.EMBEDDING_MODEL.includes("text-embedding-3");
   for (let i = 0; i < texts.length; i += batchSize) {
     const batch = texts.slice(i, i + batchSize);
     const res = await embeddingClient.embeddings.create({
       model: config.EMBEDDING_MODEL,
       input: batch,
+      encoding_format: "float",
       ...(sendDimensions ? { dimensions: config.EMBEDDING_DIMENSIONS } : {}),
     });
     for (const item of res.data.sort((a, b) => a.index - b.index)) {
@@ -49,6 +50,8 @@ export async function embed(texts: string[], batchSize = 64): Promise<number[][]
 ```
 
 > **Kenapa 1024?** Index HNSW butuh dimensi tetap. `text-embedding-3-small` (1536) bisa dipotong ke 1024 lewat parameter `dimensions` (Matryoshka), sementara `bge-m3` dan `multilingual-e5-large` memang 1024. Satu skema untuk semua provider.
+>
+> **Kenapa `encoding_format: "float"`?** Tanpa parameter ini SDK openai diam-diam meminta base64 lalu men-decode-nya. Provider yang mengabaikan permintaan itu dan mengirim array angka biasa membuat vektor rusak (1024 angka terbaca sebagai 256), sehingga pengecekan dimensi gagal.
 
 ## Langkah 2 - Tahap EMBED (`apps/worker/src/stages/embed.ts`)
 
@@ -191,6 +194,17 @@ EMBEDDING_BASE_URL=http://localhost:11434/v1
 EMBEDDING_API_KEY=ollama
 EMBEDDING_MODEL=bge-m3
 ```
+
+**Opsi cloud (tanpa Ollama)**: model `bge-m3` yang sama lewat Hugging Face Inference Providers. Butuh token HF *fine-grained* dengan izin **Make calls to Inference Providers** dan kredit (lihat `docs/model-providers.md`):
+
+```bash
+EMBEDDING_BASE_URL=https://router.huggingface.co/v1
+EMBEDDING_API_KEY=hf_xxx
+EMBEDDING_MODEL=BAAI/bge-m3
+EMBEDDING_BATCH_SIZE=32
+```
+
+Jalankan `bun run model:check` dulu; harus muncul `dimensi=1024`. Ingat: ini tetap mengirim teks dokumen ke pihak ketiga, jadi hanya untuk dokumen sintetis.
 
 Restart API dan worker. Coba cari sesuatu: hasilnya **kosong**, karena semua chunk masih ber-`embedding_model` `text-embedding-3-small`. Index ulang:
 

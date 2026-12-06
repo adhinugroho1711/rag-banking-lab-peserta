@@ -3,6 +3,9 @@ import { ChatOpenAI } from "@langchain/openai";
 import { z } from "zod";
 import { config } from "./config";
 
+/** Diekspor ulang agar script di root (mis. scripts/model-check.ts) memakai SDK yang sama. */
+export { OpenAI };
+
 /**
  * Lapisan model AI OpenAI-compatible.
  *
@@ -25,12 +28,14 @@ export const modelInfo = {
 export const llmClient = new OpenAI({
   baseURL: config.LLM_BASE_URL,
   apiKey: config.LLM_API_KEY || "not-needed",
+  maxRetries: 5, // retry otomatis (dengan backoff) saat 429/5xx, penting untuk provider cloud dengan rate limit
 });
 
 /** Client untuk embeddings, dikonfigurasi terpisah dari LLM. */
 export const embeddingClient = new OpenAI({
   baseURL: config.EMBEDDING_BASE_URL,
   apiKey: config.EMBEDDING_API_KEY || "not-needed",
+  maxRetries: 5,
 });
 
 /** Panggil chat completion dan kembalikan teks jawaban. */
@@ -98,7 +103,7 @@ export function extractJson(text: string): string {
   return start >= 0 && end > start ? body.slice(start, end + 1) : body;
 }
 
-export async function embed(texts: string[], batchSize = 64): Promise<number[][]> {
+export async function embed(texts: string[], batchSize = config.EMBEDDING_BATCH_SIZE): Promise<number[][]> {
   // TODO Lab 3: panggil embeddingClient.embeddings.create() per batch. Lihat docs/labs/lab-3.md langkah 1.
   throw new Error("TODO Lab 3: implementasikan embed()");
 }
