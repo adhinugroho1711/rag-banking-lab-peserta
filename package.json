@@ -11,7 +11,7 @@
     "dev:worker": "bun run --cwd apps/worker dev",
     "dev:web": "bun run --cwd apps/web dev",
     "db:generate": "bun run --cwd packages/shared db:generate",
-    "db:migrate": "bun run --cwd packages/shared db:migrate",
+    "db:migrate": "bun --env-file=.env packages/shared/src/migrate.ts",
     "db:seed": "bun --env-file=.env packages/shared/src/seed.ts",
     "typecheck": "bun run --cwd packages/shared typecheck && bun run --cwd apps/api typecheck && bun run --cwd apps/worker typecheck && bun run --cwd apps/web typecheck",
     "chunk:compare": "bun --env-file=.env scripts/chunk-compare.ts",
