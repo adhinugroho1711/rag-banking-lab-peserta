@@ -12,4 +12,4 @@ COPY apps/api apps/api
 ENV NODE_ENV=production
 EXPOSE 3000
 USER bun
-CMD ["sh", "-c", "cd packages/shared && bunx drizzle-kit migrate && cd /app/apps/api && bun src/server.ts"]
+CMD ["sh", "-c", "bun packages/shared/src/migrate.ts && cd /app/apps/api && bun src/server.ts"]
