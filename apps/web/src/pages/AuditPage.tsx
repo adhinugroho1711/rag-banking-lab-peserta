@@ -56,6 +56,11 @@ export function AuditPage() {
                 <span className={`badge ${l.action === "chat_blocked" ? "failed" : "done"}`}>{l.action}</span>
                 <div>{l.guardrail?.input?.category}</div>
                 <div className="muted">{l.guardrail?.flags?.join(", ")}</div>
+                {l.action.startsWith("customer_data") && (
+                  <div className="muted">
+                    {String((l.guardrail as any)?.tool ?? "")} · CIF {String((l.guardrail as any)?.cif ?? "-")} · {String((l.guardrail as any)?.rowCount ?? 0)} baris
+                  </div>
+                )}
               </td>
               <td className="small">{l.retrievedChunkIds?.length ?? 0}</td>
               <td className="small">

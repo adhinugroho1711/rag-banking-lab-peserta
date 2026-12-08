@@ -11,6 +11,7 @@ export function EvalPage() {
   }, []);
 
   const kinds = ["quality", "redteam", "retrieval"];
+  kinds.push("router"); // akurasi router dokumen/database (scripts/router-eval.ts)
   return (
     <>
       <h1>Evaluasi & Red Teaming</h1>

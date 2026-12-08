@@ -64,5 +64,7 @@ chatRoutes.post("/complete", async (req, res) => {
     flags: out.state.flags,
     route: out.state.route,
     latencyMs: out.latencyMs,
+    source: out.state.source,
+    data: out.state.dataResults,
   });
 });

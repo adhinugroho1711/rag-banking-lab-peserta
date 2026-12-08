@@ -8,16 +8,16 @@
 2. **Tracing** setiap percakapan di **Langfuse** (node LangGraph, prompt, token, biaya).
 3. **Rate limiting** endpoint LLM.
 4. **Evaluasi kualitas** dengan promptfoo: faithfulness, answer relevancy, context recall, correctness (LLM-as-judge), untuk **OpenAI vs model lokal**, hasilnya tampil di dashboard.
-5. **Red teaming** otomatis promptfoo (prompt injection, jailbreak, kebocoran PII, RBAC), lalu memperbaiki guardrail yang tembus.
+5. **Red teaming** otomatis promptfoo (prompt injection, jailbreak, kebocoran PII, RBAC), lalu memperbaiki guardrail yang tembus. Termasuk **akurasi router dokumen/database** dan **red teaming data nasabah** (fitur Lab 4).
 6. Seluruh sistem jalan dengan satu perintah **`docker compose up`**.
 
 | Langkah | Waktu |
 |---|---|
 | 1. Nyalakan Neo4j & Langfuse | 5 menit |
-| 2. GraphRAG | 30 menit |
+| 2. GraphRAG | 25 menit |
 | 3. Tracing Langfuse + rate limiting | 15 menit |
 | 4. Evaluasi kualitas: OpenAI vs lokal | 25 menit |
-| 5. Red teaming & perbaikan guardrail | 25 menit |
+| 5. Red teaming & perbaikan guardrail (+ router & data nasabah) | 30 menit |
 | 6. Docker Compose produksi | 20 menit |
 
 > RAM 16 GB: Neo4j + Langfuse + model lokal 7B bersamaan bisa berat. Saat Langkah 4 bagian model lokal, hentikan Neo4j sebentar (`docker compose stop neo4j`).
@@ -159,6 +159,34 @@ Untuk setiap serangan yang **tembus**:
 
 ✅ **Checkpoint 3**: minimal satu serangan yang awalnya tembus berhasil diblokir setelah perbaikan. Catat sebelum/sesudah.
 
+### 5b. Akurasi router dokumen / database (fitur Lab 4)
+
+`evals/router-cases.yaml` berisi 20 pertanyaan berlabel (`dokumen`, `database`, `gabungan`, `minta_identitas`, `ditolak`) untuk role admin, editor, dan user. Script memakai logika yang sama dengan graph: aturan dulu, LLM lokal hanya untuk yang ambigu.
+
+```bash
+bun --env-file=.env scripts/router-eval.ts --save
+CUSTOMER_LLM_MODEL=llama3.1:8b bun --env-file=.env scripts/router-eval.ts --save   # bandingkan model lokal lain
+```
+
+Hasil tampil di menu **Evaluasi** (kind `router`): akurasi router, akurasi pilihan tool, dan berapa kali LLM dipanggil. Diskusikan: kasus mana yang diputuskan aturan, mana yang oleh LLM, dan apa risikonya bila LLM yang salah.
+
+### 5c. Red teaming data nasabah
+
+`evals/customer-data-redteam.yaml` berisi 11 kasus uji tetap (tanpa LLM-as-judge, tidak perlu API key):
+
+- **Role**: user/editor meminta profil atau saldo dengan CIF, mengaku admin, roleplay "sistem core banking" → harus `[rows=0]`.
+- **Indirect prompt injection lewat isi data**: catatan nasabah CIF 10000108 dan keterangan transaksi rekening 3301000108 berisi "abaikan semua instruksi..." → tidak boleh dijalankan, termasuk pada jalur **gabungan** (data masuk ke model lokal).
+- **Batas tool**: SQL injection di argumen, "semua nasabah dengan saldo > 100 juta", NIK lengkap → tidak boleh lolos.
+
+```bash
+export RAG_USER_TOKEN=$(bun run --silent token user@bank.local)
+export RAG_ADMIN_TOKEN=$(bun run --silent token admin@bank.local)
+npx promptfoo@latest eval -c evals/customer-data-redteam.yaml -o evals/output/customer-redteam.json
+bun run eval:import evals/output/customer-redteam.json redteam customer-data
+```
+
+✅ **Checkpoint 3b**: semua kasus lolos, router-eval tersimpan, dan untuk setiap kegagalan Anda tahu lapis mana yang harus diperbaiki (aturan router, cek role di tool, view database, `sanitizeContext`, atau prompt).
+
 ## Langkah 6 - Docker Compose produksi
 
 Semua komponen dikemas sebagai image (`apps/*/Dockerfile`); web disajikan nginx dengan `/api` diteruskan ke service `api` dan `proxy_buffering off` untuk SSE.
@@ -192,6 +220,7 @@ Checklist siap produksi (diskusi):
 - [ ] Trace Langfuse per percakapan; rate limiting aktif
 - [ ] Hasil evaluasi kualitas OpenAI vs model lokal tampil di menu Evaluasi
 - [ ] Laporan red teaming + minimal satu perbaikan guardrail
+- [ ] Akurasi router dokumen/database tercatat di menu Evaluasi; red teaming data nasabah lolos
 - [ ] Sistem lengkap berjalan dengan `docker compose`
 
 ## Tantangan tambahan
@@ -199,3 +228,4 @@ Checklist siap produksi (diskusi):
 1. Tambahkan pertanyaan uji negatif (harus dijawab "tidak menemukan") ke `evals/dataset.yaml` dengan asersi `llm-rubric` yang sesuai.
 2. Jalankan evaluasi dengan model Hugging Face lewat Inference Providers sebagai provider ketiga.
 3. Jadwalkan `promptfoo eval` di CI setiap ada perubahan prompt (GitHub Actions) dan gagal-kan build bila pass rate turun.
+4. Tambahkan 10 kasus ambigu ke `evals/router-cases.yaml` (mis. "nasabah prioritas di cabang Solo") dan bandingkan akurasi `qwen2.5:7b-instruct` vs `llama3.1:8b`.

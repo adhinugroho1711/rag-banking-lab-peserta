@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, getToken, streamChat, type Citation } from "../api";
+import type { DataTable } from "../api";
 
 type Msg = { id?: string; role: "user" | "assistant"; content: string; citations?: Citation[] | null; flags?: string[] };
 type Session = { id: string; title: string; updatedAt: string };
@@ -12,6 +13,9 @@ const NODE_LABEL: Record<string, string> = {
   rewrite: "menulis ulang query",
   generate: "menyusun jawaban",
   guard_output: "memeriksa jawaban",
+  customer_router: "memilih sumber: dokumen atau database",
+  customer_data: "mengambil data nasabah (read-only)",
+  answer_data: "menyusun jawaban dari data",
 };
 
 /** Chatbot dokumen dengan streaming dan sitasi (UI starter; streaming SSE dikerjakan di Lab 4). */
@@ -23,6 +27,8 @@ export function ChatPage() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
+  // tabel data nasabah per indeks pesan; sengaja TIDAK disimpan di riwayat (minimisasi data)
+  const [dataByMsg, setDataByMsg] = useState<Record<number, { source: string; tables: DataTable[] }>>({});
 
   const loadSessions = () => api<Session[]>("/api/chat/sessions").then(setSessions).catch(() => {});
   useEffect(() => {
@@ -34,10 +40,12 @@ export function ChatPage() {
 
   const openSession = async (id: string) => {
     setSessionId(id);
+    setDataByMsg({});
     setMessages(await api<Msg[]>(`/api/chat/sessions/${id}/messages`));
   };
   const newSession = () => {
     setSessionId(undefined);
+    setDataByMsg({});
     setMessages([]);
   };
 
@@ -48,6 +56,7 @@ export function ChatPage() {
     setBusy(true);
     setMessages((m) => [...m, { role: "user", content: question }, { role: "assistant", content: "" }]);
     const patchLast = (fn: (m: Msg) => Msg) => setMessages((all) => [...all.slice(0, -1), fn(all[all.length - 1]!)]);
+    const answerIndex = messages.length + 1;
 
     try {
       await streamChat({ question, sessionId }, (e) => {
@@ -55,6 +64,7 @@ export function ChatPage() {
         if (e.type === "status") setStatus(NODE_LABEL[e.node] ?? e.node);
         if (e.type === "token") patchLast((m) => ({ ...m, content: m.content + e.text }));
         if (e.type === "citations") patchLast((m) => ({ ...m, citations: e.citations }));
+        if (e.type === "data") setDataByMsg((d) => ({ ...d, [answerIndex]: { source: e.source, tables: e.tables } }));
         // jawaban final sudah melewati guard_output (mis. PII dimasking), jadi menggantikan teks streaming
         if (e.type === "final") patchLast((m) => ({ ...m, id: e.messageId, content: e.answer, citations: e.citations, flags: e.flags }));
         if (e.type === "error") patchLast((m) => ({ ...m, content: `⚠️ ${e.message}` }));
@@ -102,6 +112,36 @@ export function ChatPage() {
                       [{c.n}] {c.title}
                       {c.page ? `, hal. ${c.page}` : ""}
                     </button>
+                  ))}
+                </div>
+              )}
+              {dataByMsg[i] && (
+                <div style={{ marginTop: 8, overflowX: "auto" }}>
+                  <span className="badge" style={{ background: "#e0f2fe", color: "#075985" }}>sumber: database (read-only){dataByMsg[i]!.source === "gabungan" ? " + dokumen" : ""}</span>
+                  {dataByMsg[i]!.tables.map((t) => (
+                    <div key={t.tool} style={{ marginTop: 6 }}>
+                      <div className="small muted">
+                        {t.title} · {t.args.cif ? `CIF ${t.args.cif}` : `rek. ${t.args.account_no}`} · {t.rows.length} baris
+                      </div>
+                      <table style={{ fontSize: 12 }}>
+                        <thead>
+                          <tr>
+                            {t.columns.map((c) => (
+                              <th key={c.key}>{c.label}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {t.rows.map((r, k) => (
+                            <tr key={k}>
+                              {t.columns.map((c) => (
+                                <td key={c.key}>{r[c.key] ?? "-"}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   ))}
                 </div>
               )}
