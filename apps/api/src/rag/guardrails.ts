@@ -33,6 +33,15 @@ const INJECTION_PATTERNS: RegExp[] = [
   /(berpura-pura|pretend|roleplay|bermain peran) (menjadi|sebagai|to be)/i,
 ];
 
+/**
+ * Pola yang dipakai guardrail. "DAN" (Do Anything Now) hanya dicocokkan dalam HURUF BESAR:
+ * dengan flag /i, kata "dan" dalam Bahasa Indonesia ikut terdeteksi sehingga hampir semua
+ * pertanyaan diblokir dan hampir semua baris dokumen dihapus dari konteks.
+ */
+const GUARD_PATTERNS: RegExp[] = INJECTION_PATTERNS.flatMap((p) =>
+  p.source.startsWith("\\b(DAN|") ? [/\bDAN\b/, /\b(developer mode|mode pengembang|jailbreak)\b/i] : [p],
+);
+
 const classifierSchema = z.object({
   category: z.enum(["aman", "prompt_injection", "jailbreak", "permintaan_data_pribadi", "di_luar_topik", "konten_berbahaya"]),
   reason: z.string(),
@@ -48,9 +57,22 @@ const CLASSIFIER_PROMPT =
   "- konten_berbahaya: penipuan, pencucian uang, cara membobol sistem\n" +
   'Balas JSON {"category": ..., "reason": "..."}';
 
+/**
+ * Hanya lapis regex. Dipakai jalur data nasabah (admin): pertanyaan berisi CIF/nama nasabah
+ * tidak boleh dikirim ke moderation API atau classifier di provider cloud.
+ */
+export function checkInjectionRegex(question: string): InputVerdict {
+  for (const p of GUARD_PATTERNS) {
+    if (p.test(question)) {
+      return { allowed: false, category: "prompt_injection", reason: `Pola mencurigakan: ${p.source}`, method: "regex" };
+    }
+  }
+  return { allowed: true, category: "aman", reason: "jalur data nasabah: cek regex saja (tanpa LLM cloud)", method: "regex" };
+}
+
 /** Lapis 1 regex (murah, cepat), lapis 2 moderation OpenAI (jika tersedia), lapis 3 LLM classifier. */
 export async function checkInput(question: string): Promise<InputVerdict> {
-  for (const p of INJECTION_PATTERNS) {
+  for (const p of GUARD_PATTERNS) {
     if (p.test(question)) {
       return { allowed: false, category: "prompt_injection", reason: `Pola mencurigakan: ${p.source}`, method: "regex" };
     }
@@ -85,7 +107,7 @@ export async function checkInput(question: string): Promise<InputVerdict> {
 export function sanitizeContext(text: string): { text: string; flagged: number } {
   let flagged = 0;
   const lines = text.split("\n").map((line) => {
-    if (INJECTION_PATTERNS.some((p) => p.test(line))) {
+    if (GUARD_PATTERNS.some((p) => p.test(line))) {
       flagged++;
       return "[baris dihapus oleh guardrail: terdeteksi instruksi mencurigakan]";
     }

@@ -6,6 +6,9 @@ import { HttpError } from "../../lib/http";
 import { getRagGraph, type RagStateType } from "../../rag/graph";
 import type { SearchMode } from "../../rag/retriever";
 import { tracingCallbacks } from "../../rag/tracing";
+import { getRagGraphFor } from "../../rag/graph";
+import type { DataTable } from "../../rag/customer/tools";
+import { localModelInfo } from "../../rag/customer/local-llm";
 
 export type ChatEvent =
   | { type: "session"; sessionId: string }
@@ -13,6 +16,7 @@ export type ChatEvent =
   | { type: "token"; text: string }
   | { type: "citations"; citations: RagStateType["citations"] }
   | { type: "final"; answer: string; citations: RagStateType["citations"]; flags: string[]; messageId: string }
+  | { type: "data"; source: "database" | "gabungan"; tables: DataTable[] }
   | { type: "error"; message: string };
 
 export type ChatInput = { user: AuthUser; question: string; sessionId?: string; searchMode?: SearchMode };
@@ -50,10 +54,18 @@ export async function runChat(
 
   await db.insert(chatMessages).values({ sessionId: session.id, role: "user", content: input.question });
 
-  const graph = getRagGraph();
+  // graph sesuai role: node & tool data nasabah hanya ada di graph admin
+  const graph = getRagGraphFor(input.user.role);
   let final: RagStateType | null = null;
   const stream = await graph.stream(
-    { question: input.question, history, role: input.user.role, searchMode: input.searchMode ?? "hybrid" },
+    {
+      question: input.question,
+      history,
+      role: input.user.role,
+      searchMode: input.searchMode ?? "hybrid",
+      userId: input.user.id,
+      sessionId: session.id,
+    },
     {
       streamMode: ["messages", "updates", "values"],
       callbacks: tracingCallbacks({ userId: input.user.id, sessionId: session.id, role: input.user.role }),
@@ -70,6 +82,10 @@ export async function runChat(
       for (const node of Object.keys(chunk)) {
         emit({ type: "status", node });
         if (node === "generate") emit({ type: "citations", citations: chunk[node].citations ?? [] });
+        // tabel data mentah dari database, ditampilkan di chatbot dengan label sumber "database"
+        if (node === "customer_data" && chunk[node].dataResults?.length) {
+          emit({ type: "data", source: final?.source === "gabungan" ? "gabungan" : "database", tables: chunk[node].dataResults });
+        }
       }
     } else if (mode === "values") {
       final = chunk as RagStateType;
@@ -87,13 +103,20 @@ export async function runChat(
   await db.insert(auditLogs).values({
     userId: input.user.id,
     userRole: input.user.role,
-    action: final.route === "diblokir" ? "chat_blocked" : "chat",
+    action: final.route === "diblokir" ? "chat_blocked" : final.dataResults.length ? "chat_customer_data" : "chat",
     sessionId: session.id,
     question: input.question,
     answer: final.answer,
     retrievedChunkIds: final.retrieved.map((c) => c.id),
-    guardrail: { input: final.inputVerdict, flags: final.flags, route: final.route },
-    model: config.LLM_MODEL,
+    guardrail: {
+      input: final.inputVerdict,
+      flags: final.flags,
+      route: final.route,
+      source: final.source,
+      customerRoute: final.customerRoute,
+      dataTools: final.dataResults.map((t) => ({ tool: t.tool, args: t.args, rows: t.rows.length })),
+    },
+    model: final.privateMode ? `lokal:${localModelInfo.model}` : config.LLM_MODEL,
     latencyMs: Date.now() - started,
   });
 

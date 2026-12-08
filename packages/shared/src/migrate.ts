@@ -4,6 +4,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 
 const url = process.env.DATABASE_URL;
@@ -31,6 +32,9 @@ function hint(err: any): string {
 try {
   console.log(`Menjalankan migrasi ke ${target} ...`);
   await migrate(drizzle(pool), { migrationsFolder });
+  // Data nasabah sintetis + role read-only untuk fitur chat data nasabah (di luar skema Drizzle).
+  await pool.query(readFileSync(fileURLToPath(new URL("../sql/customers.sql", import.meta.url)), "utf8"));
+  console.log("Data nasabah sintetis (schema core) dan role rag_readonly siap.");
   console.log("Migrasi selesai.");
 } catch (err: any) {
   const cause = err?.cause ?? err;

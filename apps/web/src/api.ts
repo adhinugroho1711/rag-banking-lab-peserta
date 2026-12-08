@@ -23,12 +23,24 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
   return data as T;
 }
 
+/** Tabel hasil tool data nasabah (hanya admin). */
+export type DataTable = {
+  tool: string;
+  title: string;
+  args: { cif?: string; account_no?: string; limit?: number };
+  columns: { key: string; label: string }[];
+  rows: Record<string, string | number | null>[];
+  source: "database";
+  fetchedAt: string;
+};
+
 export type ChatEvent =
   | { type: "session"; sessionId: string }
   | { type: "status"; node: string }
   | { type: "token"; text: string }
   | { type: "citations"; citations: Citation[] }
   | { type: "final"; answer: string; citations: Citation[]; flags: string[]; messageId: string }
+  | { type: "data"; source: "database" | "gabungan"; tables: DataTable[] }
   | { type: "error"; message: string };
 
 /**
