@@ -19,7 +19,7 @@ upload (API) ──> pg-boss ──> worker: parse -> clean -> pii -> chunk -> e
 | 3. Tahap parse (unpdf, mammoth, OCR) | 20 menit |
 | 4. Tahap clean | 10 menit |
 | 5. Tahap PII dengan Presidio | 20 menit |
-| 6. Tahap chunk | 20 menit |
+| 6. Tahap chunk + latihan perbandingan strategi | 20 + 10 menit |
 | 7. Uji seluruh dokumen sampel | 5 menit |
 
 Yang **sudah disediakan** starter: tabel `documents`, `ingestion_jobs`, `chunks`; endpoint upload (multer, checksum untuk deduplikasi, versioning berdasarkan judul); runner pipeline `apps/worker/src/pipeline.ts` yang mencatat status, durasi, dan detail setiap tahap; halaman Dokumen dan Detail Dokumen.
@@ -207,7 +207,9 @@ for (const section of splitSections(pages)) {
 
 `chunkStage` lalu menghapus chunk lama dokumen itu, menyimpan chunk baru ke tabel `chunks` (metadata: halaman, section, judul, kategori), dan mengisi `ctx.chunkIds`. Tahap `embed` akan `skipped` sampai Lab 3.
 
-Bandingkan strategi tanpa menyimpan apa pun:
+### Latihan 10 menit: bandingkan strategi chunking pada SOP-001
+
+Latihan ini dipindah dari Sesi 3 (slide Day 2) ke sini karena `scripts/chunk-compare.ts` memakai `parseStage`, `cleanStage`, dan `chunkPages` milik Anda sendiri, jadi baru bisa jalan setelah Langkah 3, 4, dan 6 selesai. Script ini tidak menyimpan apa pun dan tidak butuh database atau API key.
 
 ```bash
 bun run chunk:compare sample-docs/SOP-001_Pembukaan_Rekening_Tabungan.pdf 600 100
@@ -218,6 +220,13 @@ bun run chunk:compare sample-docs/SOP-001_Pembukaan_Rekening_Tabungan.pdf 600 10
 | fixed | 7 | 586 | 86% | 0 |
 | recursive | 8 | 472 | 38% | 0 |
 | structure | 10 | 361 | 10% | 9 |
+
+Diskusikan bersama (10 menit, waktunya diambil dari Sesi 3):
+
+- Bandingkan jumlah chunk, rata-rata panjang, persentase chunk yang terpotong di tengah kalimat, dan jumlah chunk yang punya `section`.
+- Baca contoh chunk yang dicetak: cari chunk yang memotong tabel biaya atau daftar persyaratan.
+- Strategi mana yang menghasilkan chunk yang bisa dibaca berdiri sendiri? Di mana informasi terpotong?
+- Coba ukuran lain, misalnya `1000 150`, lalu bandingkan lagi.
 
 ✅ **Checkpoint 5**: semua tahap sampai `chunk` hijau, `embed` kuning (`skipped`), status dokumen `ready`, kolom Chunk dan PII terisi.
 
