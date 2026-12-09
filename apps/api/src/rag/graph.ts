@@ -12,7 +12,7 @@ import type { ChatMessage } from "@rag/shared/ai";
 import { checkInjectionRegex } from "./guardrails";
 import { detectCustomerIntent, routeCustomerQuestion, type CustomerIntent, type CustomerRoute } from "./customer/router";
 import { CustomerAccessError, runCustomerTool, type DataTable } from "./customer/tools";
-import { createLocalChatModel, localJson } from "./customer/local-llm";
+import { createLocalChatModel, explainLocalError, localJson } from "./customer/local-llm";
 
 /**
  * Agent RAG dengan LangGraph.js (Lab 4, GraphRAG ditambahkan di Lab 5).
@@ -250,7 +250,9 @@ async function generate(state: RagStateType, config?: RunnableConfig): Promise<P
   const model = state.privateMode
     ? createLocalChatModel({ streaming: true, temperature: 0.1 })
     : createChatModel({ streaming: true, temperature: 0.1 });
-  const res = await model.invoke(messages, config);
+  const res = await model.invoke(messages, config).catch((err) => {
+    throw state.privateMode ? explainLocalError(err) : err;
+  });
   return {
     answer: typeof res.content === "string" ? res.content : JSON.stringify(res.content),
     citations,

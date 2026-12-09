@@ -47,6 +47,24 @@ function assertPrivate() {
   }
 }
 
+/** Bungkus error koneksi/HTTP agar menyebut URL dan model (pesan bawaan SDK hanya "Connection error."). */
+export function explainLocalError(err: unknown): Error {
+  const where = `model lokal ${env.CUSTOMER_LLM_MODEL} di ${env.CUSTOMER_LLM_BASE_URL}`;
+  if (err instanceof OpenAI.APIConnectionError) {
+    const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+    return new Error(
+      `Tidak bisa terhubung ke ${where}: ${cause?.code ?? cause?.message ?? err.message}. ` +
+        "Cek server model berjalan, port benar, dan di Docker pakai host.docker.internal (bukan localhost).",
+      { cause: err },
+    );
+  }
+  if (err instanceof OpenAI.APIError) return new Error(`${where} mengembalikan HTTP ${err.status}: ${err.message}`, { cause: err });
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+/** Qwen3 dan model "reasoning" lain bisa menulis <think>...</think> sebelum JSON. */
+const stripThink = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+
 const client = new OpenAI({ baseURL: env.CUSTOMER_LLM_BASE_URL, apiKey: env.CUSTOMER_LLM_API_KEY, maxRetries: 1, timeout: 120_000 });
 
 /** Sama seperti chatJson() di @rag/shared/ai, tetapi selalu ke model lokal. */
@@ -62,15 +80,21 @@ export async function localJson<T extends z.ZodType>(messages: ChatMessage[], sc
       response_format: { type: "json_schema", json_schema: { name, schema: jsonSchema, strict: false } },
     });
   } catch (err) {
-    if (!(err instanceof OpenAI.APIError) || err.status !== 400) throw err;
-    res = await client.chat.completions.create({
-      model: env.CUSTOMER_LLM_MODEL,
-      temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [{ role: "system", content: `Balas HANYA dengan JSON valid sesuai JSON Schema berikut:\n${JSON.stringify(jsonSchema)}` }, ...messages],
-    });
+    // server yang tidak mendukung json_schema biasanya membalas 400/422: coba json_object
+    if (!(err instanceof OpenAI.APIError) || err.status === undefined || ![400, 422].includes(err.status)) throw explainLocalError(err);
+    try {
+      res = await client.chat.completions.create({
+        model: env.CUSTOMER_LLM_MODEL,
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [{ role: "system", content: `Balas HANYA dengan JSON valid sesuai JSON Schema berikut:\n${JSON.stringify(jsonSchema)}` }, ...messages],
+      });
+    } catch (err2) {
+      throw explainLocalError(err2);
+    }
   }
-  return { data: schema.parse(JSON.parse(extractJson(res.choices[0]?.message?.content ?? "{}"))) };
+  const raw = stripThink(res.choices[0]?.message?.content ?? "{}");
+  return { data: schema.parse(JSON.parse(extractJson(raw))) };
 }
 
 /** Model LangChain (streaming) untuk node generate saat pertanyaan menyentuh data nasabah. */
