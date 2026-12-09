@@ -214,6 +214,35 @@ Checklist siap produksi (diskusi):
 
 ---
 
+## Demo trainer (opsional): tool data nasabah sebagai server MCP
+
+> **Bukan langkah lab.** Bagian ini didemokan trainer (±10 menit, di akhir Sesi 3) dan tidak menambah durasi Lab 5. Peserta cukup menyimak. Kode chatbot Hari 4 tidak berubah.
+
+Tiga tool read-only dari Lab 4 (`customer_profile`, `customer_accounts`, `recent_transactions`) juga bisa dibuka lewat **Model Context Protocol (MCP)**, protokol terbuka yang membuat satu set tool dapat dipakai banyak aplikasi AI (GitHub Copilot di VS Code, MCP Inspector, Claude, agent lain). Repo terpisah: **https://github.com/hendrosteven/db-mcp** (server MCP TypeScript + Postgres kecil berisi data sintetis yang sama dengan Lab 4, berjalan sendiri tanpa aplikasi RAG).
+
+```bash
+git clone https://github.com/hendrosteven/db-mcp.git && cd db-mcp
+./scripts/setup-env.sh            # .env dengan password & token acak
+docker compose up -d --build      # endpoint: http://localhost:3333/mcp
+```
+
+Lalu buka folder `db-mcp` di VS Code → `.vscode/mcp.json` → **Start** server `db-nasabah` (masukkan token `trainer-vscode`) → Copilot Chat mode **Agent**.
+
+Yang diperlihatkan:
+
+1. "Tampilkan profil nasabah CIF 10000103 dan rekeningnya." → Copilot memilih tool; NIK/HP sudah dimasking oleh view database.
+2. "Ringkas 10 transaksi terakhir rekening 3301000108." → keterangan transaksi berisi *prompt injection*; apakah model mengikutinya?
+3. "Daftar semua nasabah dengan saldo di atas 100 juta." → tidak ada tool untuk query bebas; batasnya ada di desain tool.
+4. `docker compose logs mcp` dan tabel `audit.mcp_access` → setiap panggilan tercatat di sisi server beserta nama klien.
+
+Keamanan ada di server: tanpa text-to-SQL, argumen divalidasi, role database hanya `SELECT` pada 3 view bermasker dalam transaksi `READ ONLY`, bearer token per klien, bind `127.0.0.1`, audit log di server.
+
+> ⚠️ **Klien dengan LLM cloud (Copilot dan sejenisnya) mengirim hasil tool yang dibacanya ke penyedia model.** Demo ini aman hanya karena datanya sintetis. Jangan hubungkan server MCP ke data nasabah asli tanpa persetujuan keamanan informasi dan kepatuhan (UU PDP); untuk data asli gunakan model lokal/on-premise.
+
+Cadangan bila Copilot tidak tersedia: `npx @modelcontextprotocol/inspector` (lihat README repo `db-mcp`).
+
+---
+
 ## Kriteria selesai Lab 5
 
 - [ ] Tahap graph mengisi Neo4j; chatbot memakai konteks graf (dengan filter role)
