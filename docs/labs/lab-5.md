@@ -198,7 +198,7 @@ docker compose ps
 docker compose logs -f worker
 ```
 
-Buka **http://localhost:8080**. Migrasi database dijalankan otomatis saat container `api` start. Untuk model lokal dari dalam container gunakan `LLM_BASE_URL=http://host.docker.internal:11434/v1`.
+Buka **http://localhost:8080**. Migrasi database dijalankan otomatis saat container `api` start. Untuk model lokal dari dalam container gunakan `LLM_BASE_URL=http://host.docker.internal:11434/v1` dan `CUSTOMER_LLM_BASE_URL=http://host.docker.internal:11434/v1` (port 8000 untuk oMLX/vLLM). `localhost` di dalam container menunjuk ke container itu sendiri, sehingga muncul `Connection error`.
 
 Checklist siap produksi (diskusi):
 

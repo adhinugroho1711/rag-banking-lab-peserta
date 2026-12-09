@@ -71,8 +71,10 @@ services:
       LANGFUSE_HOST: http://langfuse:3000
       UPLOAD_DIR: /data/uploads
       NODE_ENV: production
-      # Jalur data nasabah: model lokal di laptop (Ollama), bukan provider cloud
-      CUSTOMER_LLM_BASE_URL: http://host.docker.internal:11434/v1
+      # Jalur data nasabah: model lokal di laptop, bukan provider cloud.
+      # Nilai dari .env dipakai bila ada (mis. http://host.docker.internal:8000/v1 untuk oMLX/vLLM);
+      # default Ollama di laptop. Di dalam container, "localhost" adalah container itu sendiri.
+      CUSTOMER_LLM_BASE_URL: ${CUSTOMER_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [uploads:/data/uploads]
     depends_on:
