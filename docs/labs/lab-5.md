@@ -226,7 +226,7 @@ git clone https://github.com/hendrosteven/db-mcp.git && cd db-mcp
 docker compose up -d --build      # endpoint: http://localhost:3333/mcp
 ```
 
-Lalu buka folder `db-mcp` di VS Code → `.vscode/mcp.json` → **Start** server `db-nasabah` (masukkan token `trainer-vscode`) → Copilot Chat mode **Agent**.
+Lalu isi token untuk VS Code lewat variabel lingkungan dan buka VS Code dari terminal (tutup VS Code dulu dengan Cmd+Q): `export DB_MCP_TOKEN=$(grep -o 'trainer-vscode:[0-9a-f]*' .env | cut -d: -f2) && code .` → `.vscode/mcp.json` → **Start** server `db-nasabah` → Copilot Chat mode **Agent**. Copilot tidak mendukung `${input:...}`; cara lain ada di README `db-mcp`.
 
 Yang diperlihatkan:
 
