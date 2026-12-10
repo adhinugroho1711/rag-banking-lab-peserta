@@ -1,5 +1,5 @@
 /**
- * Cek cepat provider model di .env sebelum kelas (OpenAI, Ollama, Hugging Face, TEI, vLLM).
+ * Cek cepat provider model di .env sebelum kelas (oMLX, Hugging Face, Ollama, TEI, vLLM, OpenAI).
  *   bun run model:check
  *
  * Menguji: (1) chat completion ke LLM_*, (2) embeddings ke EMBEDDING_* dan dimensinya
