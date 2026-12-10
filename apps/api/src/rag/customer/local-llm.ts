@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import OpenAI from "openai";
 import { ChatOpenAI } from "@langchain/openai";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { extractJson, type ChatMessage } from "@rag/shared/ai";
  * endpoint OpenAI-compatible terpisah (default: oMLX di laptop) dan MENOLAK berjalan
  * bila endpoint-nya bukan alamat lokal/jaringan internal.
  *
- *   CUSTOMER_LLM_BASE_URL=http://localhost:8000/v1      (Docker: http://host.docker.internal:8000/v1)
+ *   CUSTOMER_LLM_BASE_URL=http://localhost:8000/v1      (di Docker otomatis menjadi host.docker.internal)
  *   CUSTOMER_LLM_MODEL=Qwen3-8B-4bit
  */
 const env = z
@@ -20,6 +21,19 @@ const env = z
     CUSTOMER_LLM_MODEL: z.string().default("Qwen3-8B-4bit"),
   })
   .parse(process.env);
+
+/**
+ * host.docker.internal hanya ada di dalam container, localhost di dalam container adalah container itu sendiri.
+ * Supaya satu nilai di .env jalan di keduanya, alamat disesuaikan dengan tempat API berjalan.
+ */
+const inDocker = existsSync("/.dockerenv");
+function resolveLocalUrl(url: string): string {
+  const u = new URL(url);
+  if (!inDocker && u.hostname === "host.docker.internal") u.hostname = "localhost";
+  else if (inDocker && (u.hostname === "localhost" || u.hostname === "127.0.0.1")) u.hostname = "host.docker.internal";
+  return u.toString().replace(/\/$/, "");
+}
+const baseURL = resolveLocalUrl(env.CUSTOMER_LLM_BASE_URL);
 
 /** true jika host adalah localhost, nama service Docker, *.local/*.internal, atau IP privat. */
 export function isPrivateEndpoint(url: string): boolean {
@@ -33,9 +47,9 @@ export function isPrivateEndpoint(url: string): boolean {
 }
 
 export const localModelInfo = {
-  baseURL: env.CUSTOMER_LLM_BASE_URL,
+  baseURL,
   model: env.CUSTOMER_LLM_MODEL,
-  isPrivate: isPrivateEndpoint(env.CUSTOMER_LLM_BASE_URL),
+  isPrivate: isPrivateEndpoint(baseURL),
 };
 
 function assertPrivate() {
@@ -49,12 +63,12 @@ function assertPrivate() {
 
 /** Bungkus error koneksi/HTTP agar menyebut URL dan model (pesan bawaan SDK hanya "Connection error."). */
 export function explainLocalError(err: unknown): Error {
-  const where = `model lokal ${env.CUSTOMER_LLM_MODEL} di ${env.CUSTOMER_LLM_BASE_URL}`;
+  const where = `model lokal ${env.CUSTOMER_LLM_MODEL} di ${baseURL}`;
   if (err instanceof OpenAI.APIConnectionError) {
     const cause = (err as { cause?: { code?: string; message?: string } }).cause;
     return new Error(
       `Tidak bisa terhubung ke ${where}: ${cause?.code ?? cause?.message ?? err.message}. ` +
-        "Cek server model berjalan, port benar, dan di Docker pakai host.docker.internal (bukan localhost).",
+        "Cek server model berjalan, port dan CUSTOMER_LLM_API_KEY benar (localhost/host.docker.internal disesuaikan otomatis).",
       { cause: err },
     );
   }
@@ -65,7 +79,7 @@ export function explainLocalError(err: unknown): Error {
 /** Qwen3 dan model "reasoning" lain bisa menulis <think>...</think> sebelum JSON. */
 const stripThink = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 
-const client = new OpenAI({ baseURL: env.CUSTOMER_LLM_BASE_URL, apiKey: env.CUSTOMER_LLM_API_KEY, maxRetries: 1, timeout: 120_000 });
+const client = new OpenAI({ baseURL, apiKey: env.CUSTOMER_LLM_API_KEY, maxRetries: 1, timeout: 120_000 });
 
 /** Sama seperti chatJson() di @rag/shared/ai, tetapi selalu ke model lokal. */
 export async function localJson<T extends z.ZodType>(messages: ChatMessage[], schema: T, name = "output"): Promise<{ data: z.infer<T> }> {
@@ -105,6 +119,6 @@ export function createLocalChatModel(opts: { temperature?: number; streaming?: b
     apiKey: env.CUSTOMER_LLM_API_KEY,
     temperature: opts.temperature ?? 0.1,
     streaming: opts.streaming ?? false,
-    configuration: { baseURL: env.CUSTOMER_LLM_BASE_URL },
+    configuration: { baseURL },
   });
 }
