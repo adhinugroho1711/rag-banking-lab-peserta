@@ -5,6 +5,11 @@
 #   export HF_TOKEN=hf_...                                          # model penilai (LLM-as-judge) di HF cloud
 #   bun run dev:api                 # API dengan .env cloud (HF Qwen4-35B-A3B)  -> port 3000
 #   bun run dev:api:local           # API yang sama dengan oMLX Qwen3-8B-4bit   -> port 3002
+# Cek dulu (harus HTTP 200 dan berisi "answer"; 401 = RAG_TOKEN kosong/kedaluwarsa, buat ulang):
+#   curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3000/api/chat/complete \
+#     -H "Authorization: Bearer $RAG_TOKEN" -H 'Content-Type: application/json' \
+#     -d '{"question":"Berapa setoran awal Tabungan Nusantara?"}'
+#   (ulangi dengan port 3002 untuk API lokal)
 # Jalankan:
 #   npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/output/quality.json
 #   npx promptfoo@latest view
@@ -25,7 +30,12 @@ providers:
         Authorization: "Bearer {{env.RAG_TOKEN}}"
       body:
         question: "{{prompt}}"
-      transformResponse: json
+      # status selain 2xx (401 token salah/kedaluwarsa, 422 body salah, 500 error API) langsung
+      # dilaporkan sebagai error berisi status + isi respons, bukan diteruskan ke assertion
+      validateStatus: "status >= 200 && status < 300"
+      transformResponse: >-
+        json && typeof json.answer === "string" ? json :
+        { error: "Respons /api/chat/complete tidak berisi field answer: " + String(text).slice(0, 500) }
   - id: http
     label: lokal-qwen3-8b
     config:
@@ -36,7 +46,7 @@ defaultTest:
   options:
     # jawaban yang dinilai = field "answer" TANPA blok <think> (Qwen3/Qwen4 bisa menulis
     # penalaran di <think>...</think> sebelum jawaban); konteks = chunk yang dipakai agent
-    transform: 'output.answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()'
+    transform: 'String(output?.answer ?? "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim()'
     # Model penilai: Qwen4-35B-A3B dan bge-m3 lewat Hugging Face Inference Providers.
     # Sengaja model cloud yang lebih besar dari model lokal yang dinilai.
     provider:
