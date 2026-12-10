@@ -119,10 +119,10 @@ Dataset: `evals/dataset.yaml` (18 pertanyaan yang sama dengan Lab 3). Konfiguras
 Metrik per pertanyaan: `context-faithfulness`, `answer-relevance`, `context-recall`, `llm-rubric` (correctness), dengan **Qwen4-35B-A3B di HF** sebagai juri dan `BAAI/bge-m3` untuk embedding answer-relevance. Blok `<think>` dari Qwen dibuang dulu (`transform` di config) sebelum dinilai, dan cek sitasi.
 
 ```bash
-export RAG_TOKEN=$(bun run --silent token admin@bank.local)
+export RAG_TOKEN=$(bun run --silent token editor@bank.local)   # editor: dokumen terbatas boleh, jalur data nasabah (admin) tidak ikut
 export HF_TOKEN=hf_...                       # model penilai (Qwen4 + bge-m3 di HF)
 bun run dev:api            # terminal 1 (HF cloud)
-bun run dev:api:local      # terminal 2 (oMLX lokal)
+bun run dev:api:local      # terminal 2 (oMLX lokal; isi LOCAL_LLM_API_KEY di .env bila oMLX memakai API key)
 
 npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/output/quality.json
 npx promptfoo@latest view                    # tabel interaktif di browser
