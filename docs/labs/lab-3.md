@@ -7,7 +7,7 @@
 1. Pipeline menyimpan **embedding** setiap chunk ke **pgvector** lewat client embedding OpenAI-compatible; model dipilih lewat `EMBEDDING_MODEL` dan dicatat per chunk.
 2. Endpoint **`POST /api/search`** mendukung tiga mode: `vector`, `hybrid` (full-text PostgreSQL + vector, digabung RRF), dan `hybrid_rerank` (+ reranking LLM), plus opsi **multi-query**.
 3. Halaman **Uji Pencarian** membandingkan ketiga mode berdampingan.
-4. Kualitas retrieval diukur dengan **Hit@5** dan **MRR** pada 18 pertanyaan uji (`evals/dataset.yaml`), lalu dibandingkan antara OpenAI `text-embedding-3-small` dan `bge-m3` lokal.
+4. Kualitas retrieval diukur dengan **Hit@5** dan **MRR** pada 18 pertanyaan uji (`evals/dataset.yaml`), lalu dibandingkan antara `BAAI/bge-m3` di Hugging Face cloud dan `bge-m3-mlx-fp16` lokal di oMLX.
 
 | Langkah | Waktu |
 |---|---|
@@ -69,7 +69,7 @@ return { message: `${rows.length} chunk di-embed dengan ${config.EMBEDDING_MODEL
 
 Restart worker, lalu proses ulang semua dokumen (tombol **Proses ulang**, atau `bun run reindex -- --all`).
 
-✅ **Checkpoint 1**: tahap `embed` hijau; di **Lihat chunk** tertulis `text-embedding-3-small`.
+✅ **Checkpoint 1**: tahap `embed` hijau; di **Lihat chunk** tertulis `BAAI/bge-m3`.
 
 ```sql
 -- docker compose exec postgres psql -U rag
@@ -181,41 +181,33 @@ Isi tabel (contoh format):
 
 Pertanyaan diskusi: pertanyaan mana yang gagal di `vector` tetapi berhasil di `hybrid`? Berapa biaya dan latensi tambahan reranking?
 
-## Langkah 7 - Ganti model embedding + re-index
+## Langkah 7 - Pindah embedding ke lokal (oMLX) + re-index
 
-```bash
-ollama pull bge-m3      # jika belum
-```
+Sejauh ini embedding dihitung di Hugging Face cloud (`BAAI/bge-m3`), artinya teks dokumen dikirim ke pihak ketiga. Pindahkan ke model yang sama yang berjalan di laptop lewat oMLX (pastikan `bge-m3-mlx-fp16` sudah ter-load: `curl http://localhost:8000/v1/models`).
 
 Ubah **hanya** bagian embedding di `.env`:
 
 ```bash
-EMBEDDING_BASE_URL=http://localhost:11434/v1
-EMBEDDING_API_KEY=ollama
-EMBEDDING_MODEL=bge-m3
+EMBEDDING_BASE_URL=http://localhost:8000/v1
+EMBEDDING_API_KEY=omlx       # atau API key oMLX bila diaktifkan
+EMBEDDING_MODEL=bge-m3-mlx-fp16
+EMBEDDING_BATCH_SIZE=64
 ```
 
-**Opsi cloud (tanpa Ollama)**: model `bge-m3` yang sama lewat Hugging Face Inference Providers. Butuh token HF *fine-grained* dengan izin **Make calls to Inference Providers** dan kredit (lihat `docs/model-providers.md`):
+Jalankan `bun run model:check` dulu; harus muncul `dimensi=1024`.
 
-```bash
-EMBEDDING_BASE_URL=https://router.huggingface.co/v1
-EMBEDDING_API_KEY=hf_xxx
-EMBEDDING_MODEL=BAAI/bge-m3
-EMBEDDING_BATCH_SIZE=32
-```
-
-Jalankan `bun run model:check` dulu; harus muncul `dimensi=1024`. Ingat: ini tetap mengirim teks dokumen ke pihak ketiga, jadi hanya untuk dokumen sintetis.
-
-Restart API dan worker. Coba cari sesuatu: hasilnya **kosong**, karena semua chunk masih ber-`embedding_model` `text-embedding-3-small`. Index ulang:
+Restart API dan worker. Coba cari sesuatu: hasilnya **kosong**, padahal modelnya sama (bge-m3). Penyebabnya: semua chunk masih ber-`embedding_model` `BAAI/bge-m3`, dan aplikasi tidak pernah mencampur vektor dari nama model berbeda. Index ulang:
 
 ```bash
 bun run reindex
 bun run retrieval:eval -- --save
 ```
 
-Bandingkan Hit@5 / MRR kedua model di menu **Evaluasi** (bagian *retrieval*). Kembalikan `.env` ke OpenAI di akhir lab, lalu `bun run reindex` lagi.
+Bandingkan Hit@5 / MRR cloud vs lokal di menu **Evaluasi** (bagian *retrieval*). Angkanya seharusnya hampir sama (bobot fp16 yang sama); yang berbeda adalah latensi dan ke mana data dokumen dikirim. Kembalikan `.env` ke HF cloud di akhir lab, lalu `bun run reindex` lagi.
 
-✅ **Checkpoint 3**: Anda bisa menunjukkan angka Hit@5 dan MRR untuk dua model embedding dan tiga mode retrieval.
+> Diskusi: kalau kualitasnya setara, kapan bank tetap memilih embedding cloud? (skala, GPU, operasional) Kapan wajib lokal/on-prem?
+
+✅ **Checkpoint 3**: Anda bisa menunjukkan angka Hit@5 dan MRR untuk embedding cloud vs lokal dan tiga mode retrieval.
 
 ---
 

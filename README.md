@@ -25,7 +25,7 @@ packages/shared   skema Drizzle, config .env, client AI OpenAI-compatible (ai.ts
 | Docling (opsional, profile `docling`) | 5003 | Hari 2 |
 | Neo4j (profile `day5`) | 7474 / 7687 | Hari 5 |
 | Langfuse (profile `day5`) | 3001 | Hari 5 |
-| Ollama (jalan native di Mac) | 11434 | Hari 1 |
+| oMLX, server model lokal (jalan native di Mac) | 8000 | Hari 1 |
 
 ## Branch
 
@@ -47,17 +47,18 @@ git fetch origin && git checkout -b lab3 origin/day2-solution
 ## Persiapan laptop (sebelum Hari 1)
 
 - Docker Desktop atau Podman, **Bun** (`curl -fsSL https://bun.sh/install | bash`), Node.js 20+ (untuk `npx promptfoo`)
-- Ollama (https://ollama.com) lalu unduh model sebelum kelas (butuh internet cepat):
-  ```bash
-  ollama pull qwen2.5:7b-instruct   # LLM lokal (~4,7 GB)
-  ollama pull bge-m3                # embedding multibahasa 1024 dimensi (~1,2 GB)
-  ```
-- API key OpenAI dari penyelenggara (jangan di-commit)
+- oMLX (server model lokal OpenAI-compatible untuk Apple Silicon, port 8000). Unduh model sebelum kelas (butuh internet cepat):
+  - `Qwen3-8B-4bit`: LLM lokal (~4,5 GB)
+  - `bge-m3-mlx-fp16`: embedding multibahasa 1024 dimensi (~1,1 GB)
+
+  Cek: `curl http://localhost:8000/v1/models` harus menampilkan kedua ID model tersebut.
+- Token Hugging Face (*fine-grained*, izin **Make calls to Inference Providers**) dari penyelenggara untuk model cloud `Qwen/Qwen4-35B-A3B` dan `BAAI/bge-m3` (jangan di-commit)
 
 ## Menjalankan
 
 ```bash
-cp .env.example .env            # isi LLM_API_KEY dan EMBEDDING_API_KEY
+cp .env.example .env            # isi LLM_API_KEY, EMBEDDING_API_KEY, HF_TOKEN (token HF)
+bun run model:check             # cek koneksi model cloud/lokal
 bun install
 docker compose up -d            # postgres + presidio
 bun run db:migrate
