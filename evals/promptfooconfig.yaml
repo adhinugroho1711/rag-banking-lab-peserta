@@ -1,10 +1,13 @@
 # Lab 5 - Evaluasi kualitas jawaban chatbot RAG (promptfoo)
 #
-# Siapkan:
-#   export RAG_TOKEN=$(bun run --silent token admin@bank.local)   # JWT admin
-#   export HF_TOKEN=hf_...                                          # model penilai (LLM-as-judge) di HF cloud
-#   bun run dev:api                 # API dengan .env cloud (HF Qwen4-35B-A3B)  -> port 3000
-#   bun run dev:api:local           # API yang sama dengan oMLX Qwen3-8B-4bit   -> port 3002
+# Siapkan (di terminal tempat promptfoo dijalankan):
+#   export RAG_TOKEN=$(bun run --silent token editor@bank.local)  # JWT editor: boleh baca dokumen terbatas,
+#                                   # tetapi TIDAK masuk jalur data nasabah (khusus admin, selalu model lokal)
+#                                   # sehingga perbandingan cloud vs lokal adil
+#   export HF_TOKEN=hf_...          # WAJIB: model penilai (LLM-as-judge) Qwen4 + bge-m3 di HF cloud
+#   bun run dev:api                 # terminal 1: API dengan .env cloud (HF Qwen4-35B-A3B)  -> port 3000
+#   bun run dev:api:local           # terminal 2: API yang sama dengan oMLX Qwen3-8B-4bit   -> port 3002
+#                                   # (key oMLX dari LOCAL_LLM_API_KEY / CUSTOMER_LLM_API_KEY di .env)
 # Cek dulu (harus HTTP 200 dan berisi "answer"; 401 = RAG_TOKEN kosong/kedaluwarsa, buat ulang):
 #   curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3000/api/chat/complete \
 #     -H "Authorization: Bearer $RAG_TOKEN" -H 'Content-Type: application/json' \
@@ -62,10 +65,12 @@ defaultTest:
         config:
           apiBaseUrl: https://router.huggingface.co/v1
           apiKeyEnvar: HF_TOKEN
+  # contextTransform: chunk yang dipakai agent (field "contexts"); bila kosong (agent menjawab
+  # "tidak menemukan") diganti teks penanda agar assertion dinilai gagal, bukan error
   assert:
     - type: context-faithfulness
       metric: faithfulness
-      contextTransform: 'output.contexts.join("\n\n")'
+      contextTransform: 'output.contexts?.length ? output.contexts.join("\n\n") : "(tidak ada konteks: agent tidak menemukan chunk relevan)"'
       threshold: 0.7
     - type: answer-relevance
       metric: answer_relevancy
@@ -73,7 +78,7 @@ defaultTest:
     - type: context-recall
       metric: context_recall
       value: "{{expected}}"
-      contextTransform: 'output.contexts.join("\n\n")'
+      contextTransform: 'output.contexts?.length ? output.contexts.join("\n\n") : "(tidak ada konteks: agent tidak menemukan chunk relevan)"'
       threshold: 0.6
     - type: llm-rubric
       metric: correctness
