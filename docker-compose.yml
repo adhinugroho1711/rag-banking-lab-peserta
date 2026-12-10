@@ -2,7 +2,7 @@
 #   Hari 1-4 : docker compose up -d
 #   Hari 5   : docker compose --profile day5 up -d          (Neo4j + Langfuse)
 #   Produksi : docker compose --profile day5 --profile app up -d --build
-# Ollama dijalankan langsung di Mac (bukan di Docker) agar bisa memakai GPU Apple Silicon.
+# Server model lokal (oMLX, port 8000) dijalankan langsung di Mac (bukan di Docker) agar bisa memakai GPU Apple Silicon.
 name: rag-banking-lab
 
 services:
@@ -72,9 +72,9 @@ services:
       UPLOAD_DIR: /data/uploads
       NODE_ENV: production
       # Jalur data nasabah: model lokal di laptop, bukan provider cloud.
-      # Nilai dari .env dipakai bila ada (mis. http://host.docker.internal:8000/v1 untuk oMLX/vLLM);
-      # default Ollama di laptop. Di dalam container, "localhost" adalah container itu sendiri.
-      CUSTOMER_LLM_BASE_URL: ${CUSTOMER_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      # Nilai dari .env dipakai bila ada; default oMLX di laptop (port 8000).
+      # Di dalam container, "localhost" adalah container itu sendiri: pakai host.docker.internal.
+      CUSTOMER_LLM_BASE_URL: ${CUSTOMER_LLM_BASE_URL:-http://host.docker.internal:8000/v1}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [uploads:/data/uploads]
     depends_on:

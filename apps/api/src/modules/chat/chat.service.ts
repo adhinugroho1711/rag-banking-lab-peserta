@@ -9,6 +9,7 @@ import { tracingCallbacks } from "../../rag/tracing";
 import { getRagGraphFor } from "../../rag/graph";
 import type { DataTable } from "../../rag/customer/tools";
 import { localModelInfo } from "../../rag/customer/local-llm";
+import { createThinkFilter } from "@rag/shared/ai";
 
 export type ChatEvent =
   | { type: "session"; sessionId: string }
@@ -72,11 +73,14 @@ export async function runChat(
       runName: "rag-chat",
     },
   );
+  // token di dalam <think>...</think> (Qwen3/Qwen4) tidak dikirim ke chatbot
+  const visible = createThinkFilter();
   for await (const [mode, chunk] of stream as AsyncIterable<[string, any]>) {
     if (mode === "messages") {
       const [msg, meta] = chunk;
       if ((meta?.langgraph_node === "generate" || meta?.langgraph_node === "smalltalk") && typeof msg.content === "string" && msg.content) {
-        emit({ type: "token", text: msg.content });
+        const text = visible(msg.content);
+        if (text) emit({ type: "token", text });
       }
     } else if (mode === "updates") {
       for (const node of Object.keys(chunk)) {

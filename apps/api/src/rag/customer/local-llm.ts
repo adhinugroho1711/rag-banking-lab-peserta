@@ -7,17 +7,17 @@ import { extractJson, type ChatMessage } from "@rag/shared/ai";
  * Model KHUSUS untuk jalur data nasabah (Lab 4).
  *
  * Pertanyaan dan data nasabah tidak boleh keluar ke provider cloud, jadi jalur ini memakai
- * endpoint OpenAI-compatible terpisah (default: Ollama di laptop) dan MENOLAK berjalan
+ * endpoint OpenAI-compatible terpisah (default: oMLX di laptop) dan MENOLAK berjalan
  * bila endpoint-nya bukan alamat lokal/jaringan internal.
  *
- *   CUSTOMER_LLM_BASE_URL=http://localhost:11434/v1     (Docker: http://host.docker.internal:11434/v1)
- *   CUSTOMER_LLM_MODEL=qwen2.5:7b-instruct
+ *   CUSTOMER_LLM_BASE_URL=http://localhost:8000/v1      (Docker: http://host.docker.internal:8000/v1)
+ *   CUSTOMER_LLM_MODEL=Qwen3-8B-4bit
  */
 const env = z
   .object({
-    CUSTOMER_LLM_BASE_URL: z.string().url().default("http://localhost:11434/v1"),
-    CUSTOMER_LLM_API_KEY: z.string().default("ollama"),
-    CUSTOMER_LLM_MODEL: z.string().default("qwen2.5:7b-instruct"),
+    CUSTOMER_LLM_BASE_URL: z.string().url().default("http://localhost:8000/v1"),
+    CUSTOMER_LLM_API_KEY: z.string().default("omlx"),
+    CUSTOMER_LLM_MODEL: z.string().default("Qwen3-8B-4bit"),
   })
   .parse(process.env);
 
@@ -42,7 +42,7 @@ function assertPrivate() {
   if (!localModelInfo.isPrivate) {
     throw new Error(
       `CUSTOMER_LLM_BASE_URL (${localModelInfo.baseURL}) bukan endpoint lokal. ` +
-        "Jalur data nasabah hanya boleh memakai model lokal (mis. Ollama).",
+        "Jalur data nasabah hanya boleh memakai model lokal (mis. oMLX).",
     );
   }
 }

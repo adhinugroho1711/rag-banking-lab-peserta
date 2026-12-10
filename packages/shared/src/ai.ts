@@ -47,7 +47,7 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
     max_tokens: opts.maxTokens,
   });
   return {
-    content: res.choices[0]?.message?.content ?? "",
+    content: stripThink(res.choices[0]?.message?.content ?? ""),
     model: res.model,
     usage: res.usage,
   };
@@ -94,8 +94,61 @@ export async function chatJson<T extends z.ZodType>(
   return { data, model: res.model, usage: res.usage };
 }
 
+/**
+ * Buang blok penalaran <think>...</think> yang ditulis model "reasoning" (mis. Qwen3, Qwen4)
+ * sebelum jawaban. Blok yang belum ditutup (jawaban terpotong) ikut dibuang.
+ */
+export function stripThink(text: string): string {
+  return text.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").trim();
+}
+
+/**
+ * Versi streaming dari stripThink(): panggil untuk setiap potongan token, hasilnya teks yang
+ * aman ditampilkan. Isi <think> ditahan, termasuk tag yang terpotong di antara dua token.
+ */
+export function createThinkFilter(): (chunk: string) => string {
+  const OPEN = "<think>";
+  const CLOSE = "</think>";
+  let buf = "";
+  let inThink = false;
+  return (chunk) => {
+    buf += chunk;
+    let out = "";
+    while (buf) {
+      const lower = buf.toLowerCase();
+      if (inThink) {
+        const end = lower.indexOf(CLOSE);
+        if (end < 0) {
+          buf = buf.slice(-(CLOSE.length - 1)); // sisakan kemungkinan "</thin" yang terpotong
+          break;
+        }
+        buf = buf.slice(end + CLOSE.length).replace(/^\s+/, "");
+        inThink = false;
+        continue;
+      }
+      const start = lower.indexOf(OPEN);
+      if (start >= 0) {
+        out += buf.slice(0, start);
+        buf = buf.slice(start + OPEN.length);
+        inThink = true;
+        continue;
+      }
+      const lt = buf.lastIndexOf("<");
+      if (lt >= 0 && OPEN.startsWith(lower.slice(lt))) {
+        out += buf.slice(0, lt); // tahan "<thi" sampai token berikutnya datang
+        buf = buf.slice(lt);
+        break;
+      }
+      out += buf;
+      buf = "";
+    }
+    return out;
+  };
+}
+
 /** Ambil blok JSON pertama dari teks (beberapa model membungkusnya dengan ```json). */
 export function extractJson(text: string): string {
+  text = stripThink(text);
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   const body = fenced?.[1] ?? text;
   const start = body.search(/[[{]/);
