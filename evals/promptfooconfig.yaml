@@ -12,7 +12,7 @@
 description: Evaluasi chatbot RAG Bank Nusantara
 
 prompts:
-  - "{{question}}"
+  - "{{query}}"
 
 providers:
   - id: http
