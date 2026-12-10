@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type OpenAI from "openai";
-import { chat, chatJson, llmClient, modelInfo } from "@rag/shared/ai";
+import { chat, chatJson, llmClient, modelInfo, stripThink } from "@rag/shared/ai";
 import { config } from "@rag/shared/config";
 import { verifyToken } from "../../lib/auth";
 

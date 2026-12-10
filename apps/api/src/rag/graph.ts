@@ -3,7 +3,7 @@ import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from "@langc
 import type { RunnableConfig } from "@langchain/core/runnables";
 import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { chatJson, createChatModel } from "@rag/shared/ai";
+import { chatJson, createChatModel, stripThink } from "@rag/shared/ai";
 import { db, documents, type Citation, type Role } from "@rag/shared/db";
 import { retrieve, type RetrievedChunk, type SearchMode } from "./retriever";
 import { CANARY, checkInput, checkOutput, sanitizeContext, type InputVerdict } from "./guardrails";

@@ -10,7 +10,7 @@ Di akhir lab ini:
 2. User management terlindungi **role** (`admin`, `editor`, `user`).
 3. Modul **client model OpenAI-compatible** (`packages/shared/src/ai.ts`) selesai: satu openai SDK dengan `baseURL`, konfigurasi LLM dan embedding terpisah.
 4. Endpoint **`POST /api/llm/chat`** bekerja dalam tiga mode: jawaban biasa, **structured output** (JSON divalidasi Zod), dan **tool calling**.
-5. Endpoint yang sama dijalankan dengan **OpenAI** dan **model Hugging Face lewat Ollama** hanya dengan mengubah `.env`.
+5. Endpoint yang sama dijalankan dengan **Hugging Face cloud (Qwen4-35B-A3B)** dan **model lokal oMLX (Qwen3-8B-4bit)** hanya dengan mengubah `.env`.
 
 | Langkah | Waktu |
 |---|---|
@@ -31,7 +31,7 @@ cd rag-banking-lab-peserta
 cp .env.example .env
 ```
 
-Buka `.env`, isi `LLM_API_KEY` dan `EMBEDDING_API_KEY` dengan API key OpenAI dari penyelenggara. **Jangan pernah commit `.env`** (sudah ada di `.gitignore`).
+Buka `.env`, isi `LLM_API_KEY`, `EMBEDDING_API_KEY`, dan `HF_TOKEN` dengan token Hugging Face dari penyelenggara (default `.env.example` memakai HF cloud: `Qwen/Qwen4-35B-A3B` + `BAAI/bge-m3`). Cek koneksi dengan `bun run model:check`. **Jangan pernah commit `.env`** (sudah ada di `.gitignore`).
 
 ```bash
 bun install
@@ -119,7 +119,7 @@ export const embeddingClient = new OpenAI({
 });
 ```
 
-> Kenapa dua client? Supaya chat bisa di OpenAI sementara embedding di laptop (atau sebaliknya). Ollama dan LM Studio tidak memeriksa API key, tetapi SDK tetap membutuhkan string.
+> Kenapa dua client? Supaya chat bisa di cloud sementara embedding di laptop (atau sebaliknya). oMLX (tanpa API key diaktifkan), Ollama, dan LM Studio tidak memeriksa API key, tetapi SDK tetap membutuhkan string.
 
 ### 4b. `chat()`
 
@@ -131,7 +131,8 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
     temperature: opts.temperature ?? 0.2,
     max_tokens: opts.maxTokens,
   });
-  return { content: res.choices[0]?.message?.content ?? "", model: res.model, usage: res.usage };
+  // stripThink(): buang blok <think>...</think> dari model reasoning seperti Qwen3 (sudah ada di ai.ts)
+  return { content: stripThink(res.choices[0]?.message?.content ?? ""), model: res.model, usage: res.usage };
 }
 ```
 
@@ -242,26 +243,28 @@ for (const call of toolCalls) {
   messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
 }
 const final = await llmClient.chat.completions.create({ model: config.LLM_MODEL, messages, tools });
-res.json({ mode, answer: final.choices[0]!.message.content, toolCalls: executed, model: final.model, latencyMs: Date.now() - started });
+res.json({ mode, answer: stripThink(final.choices[0]!.message.content ?? ""), toolCalls: executed, model: final.model, latencyMs: Date.now() - started });
 ```
 
 ✅ **Checkpoint 4**: pertanyaan "Kalau saya deposito 50 juta dengan bunga 4,25% selama 6 bulan, dapat bunga berapa?" menghasilkan `toolCalls` dengan `bunga_kotor` 1.062.500.
 
 > Diskusi: kenapa perhitungan uang tidak boleh diserahkan ke LLM?
 
-## Langkah 7 - Ganti provider ke model lokal (Ollama / Hugging Face)
+## Langkah 7 - Ganti provider ke model lokal (oMLX)
 
-Model sudah diunduh sebelum kelas (`ollama pull qwen2.5:7b-instruct`). Ubah **hanya** bagian LLM di `.env`:
+Model `Qwen3-8B-4bit` sudah diunduh di oMLX sebelum kelas (cek `curl http://localhost:8000/v1/models`). Ubah **hanya** bagian LLM di `.env`:
 
 ```bash
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_API_KEY=ollama
-LLM_MODEL=qwen2.5:7b-instruct
+LLM_BASE_URL=http://localhost:8000/v1
+LLM_API_KEY=omlx            # atau API key oMLX bila diaktifkan di Settings
+LLM_MODEL=Qwen3-8B-4bit
 ```
+
+> Qwen3 bisa menulis penalaran di `<think>...</think>` sebelum jawaban. Bandingkan hasilnya dengan menambahkan `/no_think` di akhir pesan.
 
 Restart `bun run dev:api`, lalu ulangi ketiga mode di LLM Playground. Catat di tabel:
 
-| Mode | OpenAI gpt-4.1-mini (latensi, hasil) | qwen2.5:7b lokal (latensi, hasil) |
+| Mode | HF cloud Qwen4-35B-A3B (latensi, hasil) | oMLX lokal Qwen3-8B-4bit (latensi, hasil) |
 |---|---|---|
 | plain | | |
 | structured | | |
@@ -269,12 +272,13 @@ Restart `bun run dev:api`, lalu ulangi ketiga mode di LLM Playground. Catat di t
 
 Opsional:
 
-- Model GGUF langsung dari Hugging Face: `ollama pull hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M`, lalu `LLM_MODEL=hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M`. Cek lisensinya di halaman model.
-- Model Hugging Face di **cloud** (tanpa unduh, tanpa GPU) lewat Inference Providers: `LLM_BASE_URL=https://router.huggingface.co/v1`, `LLM_API_KEY=hf_...`, `LLM_MODEL=Qwen/Qwen2.5-72B-Instruct`. Token HF harus *fine-grained* dengan izin **Make calls to Inference Providers** dan akun perlu kredit (PRO dapat US$2/bulan, akun gratis tidak). Cek dengan `bun run model:check`. Catatan: ini model open-source, tetapi datanya tetap keluar ke pihak ketiga, sama seperti OpenAI.
+Opsional: muat model MLX lain dari Hugging Face di oMLX (mis. keluarga Llama atau Gemma versi 4-bit), lalu ganti `LLM_MODEL` dengan ID-nya. Cek lisensinya di halaman model.
 
-Kembalikan `.env` ke OpenAI setelah selesai (Lab 2-4 memakai OpenAI sebagai default).
+Catatan: Qwen4-35B-A3B di HF cloud juga model open-source, tetapi datanya tetap keluar ke pihak ketiga (HF + provider). Token HF harus *fine-grained* dengan izin **Make calls to Inference Providers** dan akun perlu kredit.
 
-✅ **Checkpoint 5**: Anda bisa menjelaskan perbedaan kualitas, latensi, dan privasi data antara OpenAI dan model lokal, tanpa mengubah satu baris kode pun.
+Kembalikan `.env` ke HF cloud setelah selesai (Lab 2-4 memakai HF cloud sebagai default).
+
+✅ **Checkpoint 5**: Anda bisa menjelaskan perbedaan kualitas, latensi, dan privasi data antara model cloud dan model lokal, tanpa mengubah satu baris kode pun.
 
 ---
 
@@ -284,7 +288,7 @@ Kembalikan `.env` ke OpenAI setelah selesai (Lab 2-4 memakai OpenAI sebagai defa
 - [ ] `requireRole` aktif (user biasa mendapat 403 di `/api/users`)
 - [ ] `ai.ts`: `llmClient`, `embeddingClient`, `chat()`, `chatJson()`
 - [ ] `POST /api/llm/chat` mode plain, structured, tool berjalan
-- [ ] Endpoint yang sama diuji dengan OpenAI dan model lokal
+- [ ] Endpoint yang sama diuji dengan HF cloud dan model lokal oMLX
 
 ## Tantangan tambahan
 
