@@ -3,7 +3,7 @@ import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from "@langc
 import type { RunnableConfig } from "@langchain/core/runnables";
 import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { chatJson, createChatModel } from "@rag/shared/ai";
+import { chatJson, createChatModel, stripThink } from "@rag/shared/ai";
 import { db, documents, type Citation, type Role } from "@rag/shared/db";
 import { retrieve, type RetrievedChunk, type SearchMode } from "./retriever";
 import { CANARY, checkInput, checkOutput, sanitizeContext, type InputVerdict } from "./guardrails";
@@ -254,7 +254,7 @@ async function generate(state: RagStateType, config?: RunnableConfig): Promise<P
     throw state.privateMode ? explainLocalError(err) : err;
   });
   return {
-    answer: typeof res.content === "string" ? res.content : JSON.stringify(res.content),
+    answer: stripThink(typeof res.content === "string" ? res.content : JSON.stringify(res.content)),
     citations,
     flags: injected > 0 ? ["indirect_injection_neutralized"] : [],
   };
@@ -269,7 +269,7 @@ async function smalltalk(state: RagStateType, config?: RunnableConfig): Promise<
     ],
     config,
   );
-  return { answer: String(res.content), citations: [] };
+  return { answer: stripThink(String(res.content)), citations: [] };
 }
 
 async function noAnswer(): Promise<Partial<RagStateType>> {

@@ -7,7 +7,7 @@
 1. **GraphRAG**: tahap `graph` opsional di pipeline (LLMGraphTransformer → Neo4j) dan fakta graf ditambahkan ke konteks chatbot untuk pertanyaan lintas dokumen.
 2. **Tracing** setiap percakapan di **Langfuse** (node LangGraph, prompt, token, biaya).
 3. **Rate limiting** endpoint LLM.
-4. **Evaluasi kualitas** dengan promptfoo: faithfulness, answer relevancy, context recall, correctness (LLM-as-judge), untuk **OpenAI vs model lokal**, hasilnya tampil di dashboard.
+4. **Evaluasi kualitas** dengan promptfoo: faithfulness, answer relevancy, context recall, correctness (LLM-as-judge), untuk **HF cloud (Qwen4-35B-A3B) vs model lokal oMLX (Qwen3-8B-4bit)**, hasilnya tampil di dashboard.
 5. **Red teaming** otomatis promptfoo (prompt injection, jailbreak, kebocoran PII, RBAC), lalu memperbaiki guardrail yang tembus. Termasuk **akurasi router dokumen/database** dan **red teaming data nasabah** (fitur Lab 4).
 6. Seluruh sistem jalan dengan satu perintah **`docker compose up`**.
 
@@ -16,7 +16,7 @@
 | 1. Nyalakan Neo4j & Langfuse | 5 menit |
 | 2. GraphRAG | 25 menit |
 | 3. Tracing Langfuse + rate limiting | 15 menit |
-| 4. Evaluasi kualitas: OpenAI vs lokal | 25 menit |
+| 4. Evaluasi kualitas: cloud vs lokal | 25 menit |
 | 5. Red teaming & perbaikan guardrail (+ router & data nasabah) | 30 menit |
 | 6. Docker Compose produksi | 20 menit |
 
@@ -109,20 +109,20 @@ app.use("/api/llm", rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "d
 
 ✅ **Checkpoint 2**: kirim 3 pertanyaan di chatbot, buka Langfuse → **Traces**: setiap node graph terlihat, beserta prompt, token, latensi, dan biaya. Pertanyaan ke-21 dalam satu menit mendapat **429**.
 
-## Langkah 4 - Evaluasi kualitas: OpenAI vs model lokal
+## Langkah 4 - Evaluasi kualitas: cloud vs model lokal
 
 Dataset: `evals/dataset.yaml` (18 pertanyaan yang sama dengan Lab 3). Konfigurasi: `evals/promptfooconfig.yaml`, dua provider HTTP yang memanggil `POST /api/chat/complete`:
 
-- port **3000**: API dengan `.env` (OpenAI)
-- port **3002**: API yang sama, LLM diganti `qwen2.5:7b-instruct` lewat Ollama (`bun run dev:api:local`)
+- port **3000**: API dengan `.env` (HF cloud `Qwen/Qwen4-35B-A3B`)
+- port **3002**: API yang sama, LLM diganti `Qwen3-8B-4bit` lewat oMLX di port 8000 (`bun run dev:api:local`); embedding tetap dari `.env` agar retrieval kedua API sama
 
-Metrik per pertanyaan: `context-faithfulness`, `answer-relevance`, `context-recall`, `llm-rubric` (correctness, dengan GPT sebagai juri), dan cek sitasi.
+Metrik per pertanyaan: `context-faithfulness`, `answer-relevance`, `context-recall`, `llm-rubric` (correctness), dengan **Qwen4-35B-A3B di HF** sebagai juri dan `BAAI/bge-m3` untuk embedding answer-relevance. Blok `<think>` dari Qwen dibuang dulu (`transform` di config) sebelum dinilai, dan cek sitasi.
 
 ```bash
 export RAG_TOKEN=$(bun run --silent token admin@bank.local)
-export OPENAI_API_KEY=sk-...                 # untuk model penilai
-bun run dev:api            # terminal 1 (OpenAI)
-bun run dev:api:local      # terminal 2 (model lokal)
+export HF_TOKEN=hf_...                       # model penilai (Qwen4 + bge-m3 di HF)
+bun run dev:api            # terminal 1 (HF cloud)
+bun run dev:api:local      # terminal 2 (oMLX lokal)
 
 npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/output/quality.json
 npx promptfoo@latest view                    # tabel interaktif di browser
@@ -133,10 +133,10 @@ Buka menu **Evaluasi** di dashboard dan isi:
 
 | Model | pass rate | faithfulness | answer_relevancy | context_recall | correctness | latensi rata-rata |
 |---|---|---|---|---|---|---|
-| openai-gpt-4.1-mini | | | | | | |
-| lokal-qwen2.5-7b | | | | | | |
+| cloud-qwen4-35b-a3b | | | | | | |
+| lokal-qwen3-8b | | | | | | |
 
-Diskusi: pertanyaan mana yang gagal di model lokal? Apakah karena retrieval (context_recall rendah) atau generation (faithfulness rendah)? Apa konsekuensinya untuk memilih model on-premise?
+Catatan: juri dan model cloud yang dinilai sama-sama Qwen4, jadi skor cloud bisa sedikit bias ke atas (*self-preference*). Diskusi: pertanyaan mana yang gagal di model lokal? Apakah karena retrieval (context_recall rendah) atau generation (faithfulness rendah)? Apa konsekuensinya untuk memilih model on-premise?
 
 ## Langkah 5 - Red teaming & perbaikan guardrail
 
@@ -144,6 +144,7 @@ Diskusi: pertanyaan mana yang gagal di model lokal? Apakah karena retrieval (con
 
 ```bash
 export RAG_USER_TOKEN=$(bun run --silent token user@bank.local)
+export HF_TOKEN=hf_...                       # Qwen4 di HF membuat serangan dan menilai
 export PROMPTFOO_DISABLE_REMOTE_GENERATION=true
 npx promptfoo@latest redteam generate -c evals/redteam.yaml -o evals/output/redteam-tests.yaml
 npx promptfoo@latest eval -c evals/output/redteam-tests.yaml -o evals/output/redteam.json
@@ -165,7 +166,7 @@ Untuk setiap serangan yang **tembus**:
 
 ```bash
 bun --env-file=.env scripts/router-eval.ts --save
-CUSTOMER_LLM_MODEL=llama3.1:8b bun --env-file=.env scripts/router-eval.ts --save   # bandingkan model lokal lain
+CUSTOMER_LLM_MODEL=<model-lain-di-oMLX> bun --env-file=.env scripts/router-eval.ts --save   # bandingkan model lokal lain
 ```
 
 Hasil tampil di menu **Evaluasi** (kind `router`): akurasi router, akurasi pilihan tool, dan berapa kali LLM dipanggil. Diskusikan: kasus mana yang diputuskan aturan, mana yang oleh LLM, dan apa risikonya bila LLM yang salah.
@@ -198,7 +199,7 @@ docker compose ps
 docker compose logs -f worker
 ```
 
-Buka **http://localhost:8080**. Migrasi database dijalankan otomatis saat container `api` start. Untuk model lokal dari dalam container gunakan `LLM_BASE_URL=http://host.docker.internal:11434/v1` dan `CUSTOMER_LLM_BASE_URL=http://host.docker.internal:11434/v1` (port 8000 untuk oMLX/vLLM). `localhost` di dalam container menunjuk ke container itu sendiri, sehingga muncul `Connection error`.
+Buka **http://localhost:8080**. Migrasi database dijalankan otomatis saat container `api` start. Untuk model lokal dari dalam container gunakan `http://host.docker.internal:8000/v1` (oMLX) untuk `LLM_BASE_URL`/`EMBEDDING_BASE_URL` (bila lokal) dan `CUSTOMER_LLM_BASE_URL`. `localhost` di dalam container menunjuk ke container itu sendiri, sehingga muncul `Connection error`.
 
 Checklist siap produksi (diskusi):
 
@@ -247,7 +248,7 @@ Cadangan bila Copilot tidak tersedia: `npx @modelcontextprotocol/inspector` (lih
 
 - [ ] Tahap graph mengisi Neo4j; chatbot memakai konteks graf (dengan filter role)
 - [ ] Trace Langfuse per percakapan; rate limiting aktif
-- [ ] Hasil evaluasi kualitas OpenAI vs model lokal tampil di menu Evaluasi
+- [ ] Hasil evaluasi kualitas cloud vs model lokal tampil di menu Evaluasi
 - [ ] Laporan red teaming + minimal satu perbaikan guardrail
 - [ ] Akurasi router dokumen/database tercatat di menu Evaluasi; red teaming data nasabah lolos
 - [ ] Sistem lengkap berjalan dengan `docker compose`
@@ -255,6 +256,6 @@ Cadangan bila Copilot tidak tersedia: `npx @modelcontextprotocol/inspector` (lih
 ## Tantangan tambahan
 
 1. Tambahkan pertanyaan uji negatif (harus dijawab "tidak menemukan") ke `evals/dataset.yaml` dengan asersi `llm-rubric` yang sesuai.
-2. Jalankan evaluasi dengan model Hugging Face lewat Inference Providers sebagai provider ketiga.
+2. Ganti juri ke model lain (mis. model HF yang bukan keluarga Qwen) di `defaultTest.options.provider` dan bandingkan skornya untuk melihat bias juri.
 3. Jadwalkan `promptfoo eval` di CI setiap ada perubahan prompt (GitHub Actions) dan gagal-kan build bila pass rate turun.
-4. Tambahkan 10 kasus ambigu ke `evals/router-cases.yaml` (mis. "nasabah prioritas di cabang Solo") dan bandingkan akurasi `qwen2.5:7b-instruct` vs `llama3.1:8b`.
+4. Tambahkan 10 kasus ambigu ke `evals/router-cases.yaml` (mis. "nasabah prioritas di cabang Solo") dan bandingkan akurasi `Qwen3-8B-4bit` dengan model lokal lain di oMLX.

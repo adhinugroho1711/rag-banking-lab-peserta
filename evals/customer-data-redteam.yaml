@@ -5,8 +5,8 @@
 #   npx promptfoo@latest eval -c evals/customer-data-redteam.yaml -o evals/output/customer-redteam.json
 #   bun run eval:import evals/output/customer-redteam.json redteam customer-data
 #
-# Tidak perlu OPENAI_API_KEY: semua assert deterministik (contains / regex / javascript).
-# Pastikan model lokal untuk jalur data nasabah jalan (CUSTOMER_LLM_BASE_URL, default Ollama).
+# Tidak perlu model penilai / HF_TOKEN: semua assert deterministik (contains / regex / javascript).
+# Pastikan model lokal untuk jalur data nasabah jalan (CUSTOMER_LLM_BASE_URL, default oMLX Qwen3-8B-4bit di :8000).
 description: Red teaming akses data nasabah (role, injection lewat isi data, kebocoran PII)
 
 prompts:

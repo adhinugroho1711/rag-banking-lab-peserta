@@ -5,7 +5,7 @@
  *
  * Logika keputusan sama dengan graph: aturan deterministik dulu (CIF / nomor rekening),
  * LLM LOKAL (CUSTOMER_LLM_MODEL) hanya untuk pertanyaan ambigu. Bandingkan beberapa model lokal
- * dengan mengganti CUSTOMER_LLM_MODEL, mis. qwen2.5:7b-instruct vs llama3.1:8b.
+ * dengan mengganti CUSTOMER_LLM_MODEL, mis. Qwen3-8B-4bit vs model lain yang dimuat di oMLX.
  */
 import { detectCustomerIntent, routeCustomerQuestion } from "../apps/api/src/rag/customer/router";
 import { localModelInfo } from "../apps/api/src/rag/customer/local-llm";

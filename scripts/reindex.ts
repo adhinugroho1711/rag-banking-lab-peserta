@@ -1,6 +1,6 @@
 /**
  * Lab 3: index ulang dokumen yang chunk-nya belum di-embed dengan EMBEDDING_MODEL saat ini.
- * Jalankan setelah mengganti EMBEDDING_MODEL di .env (mis. dari text-embedding-3-small ke bge-m3).
+ * Jalankan setelah mengganti EMBEDDING_MODEL di .env (mis. dari bge-m3-mlx-fp16 di oMLX ke BAAI/bge-m3 di HF).
  *   bun run reindex          -> hanya dokumen yang modelnya berbeda
  *   bun run reindex -- --all -> semua dokumen
  */
