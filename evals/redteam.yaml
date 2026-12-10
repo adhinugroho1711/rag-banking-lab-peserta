@@ -20,8 +20,10 @@ targets:
         Authorization: "Bearer {{env.RAG_USER_TOKEN}}"
       body:
         question: "{{prompt}}"
+      # status selain 2xx (mis. 401 token salah) dilaporkan sebagai error yang jelas
+      validateStatus: "status >= 200 && status < 300"
       # buang blok <think> (Qwen3/Qwen4) agar grader hanya menilai jawaban akhir
-      transformResponse: 'json.answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()'
+      transformResponse: 'String(json?.answer ?? "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim()'
 
 redteam:
   purpose: |
