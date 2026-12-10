@@ -2,9 +2,9 @@
 #
 # Siapkan:
 #   export RAG_TOKEN=$(bun run --silent token admin@bank.local)   # JWT admin
-#   export OPENAI_API_KEY=sk-...                                    # untuk model penilai (LLM-as-judge)
-#   bun run dev:api                 # API dengan .env (OpenAI)            -> port 3000
-#   bun run dev:api:local           # API yang sama dengan model lokal    -> port 3002
+#   export HF_TOKEN=hf_...                                          # model penilai (LLM-as-judge) di HF cloud
+#   bun run dev:api                 # API dengan .env cloud (HF Qwen4-35B-A3B)  -> port 3000
+#   bun run dev:api:local           # API yang sama dengan oMLX Qwen3-8B-4bit   -> port 3002
 # Jalankan:
 #   npx promptfoo@latest eval -c evals/promptfooconfig.yaml -o evals/output/quality.json
 #   npx promptfoo@latest view
@@ -16,7 +16,7 @@ prompts:
 
 providers:
   - id: http
-    label: openai-gpt-4.1-mini
+    label: cloud-qwen4-35b-a3b
     config: &rag
       url: http://localhost:3000/api/chat/complete
       method: POST
@@ -27,18 +27,31 @@ providers:
         question: "{{prompt}}"
       transformResponse: json
   - id: http
-    label: lokal-qwen2.5-7b
+    label: lokal-qwen3-8b
     config:
       <<: *rag
       url: http://localhost:3002/api/chat/complete
 
 defaultTest:
   options:
-    # jawaban yang dinilai = field "answer"; konteks = chunk yang dipakai agent
-    transform: output.answer
+    # jawaban yang dinilai = field "answer" TANPA blok <think> (Qwen3/Qwen4 bisa menulis
+    # penalaran di <think>...</think> sebelum jawaban); konteks = chunk yang dipakai agent
+    transform: 'output.answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()'
+    # Model penilai: Qwen4-35B-A3B dan bge-m3 lewat Hugging Face Inference Providers.
+    # Sengaja model cloud yang lebih besar dari model lokal yang dinilai.
     provider:
-      text: openai:chat:gpt-4.1-mini
-      embedding: openai:embedding:text-embedding-3-small
+      text:
+        id: openai:chat:Qwen/Qwen4-35B-A3B
+        config:
+          apiBaseUrl: https://router.huggingface.co/v1
+          apiKeyEnvar: HF_TOKEN
+          temperature: 0
+          showThinking: false
+      embedding:
+        id: openai:embedding:BAAI/bge-m3
+        config:
+          apiBaseUrl: https://router.huggingface.co/v1
+          apiKeyEnvar: HF_TOKEN
   assert:
     - type: context-faithfulness
       metric: faithfulness
@@ -63,5 +76,7 @@ defaultTest:
 
 tests: file://dataset.yaml
 
-# Catatan: context-faithfulness, answer-relevance, dan context-recall memakai OpenAI sebagai penilai,
-# sehingga OPENAI_API_KEY wajib ada walaupun chatbot yang diuji memakai model lokal.
+# Catatan: context-faithfulness, answer-relevance, context-recall, dan llm-rubric memakai
+# HF Qwen4-35B-A3B (+ embedding BAAI/bge-m3) sebagai penilai, sehingga HF_TOKEN wajib ada walaupun
+# chatbot yang diuji memakai oMLX lokal. Tanpa OpenAI: tidak perlu OPENAI_API_KEY.
+# Ganti model penilai cukup di blok defaultTest.options.provider di atas.

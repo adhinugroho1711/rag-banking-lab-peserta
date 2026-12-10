@@ -1,8 +1,8 @@
 # Lab 5 - Red teaming otomatis dengan promptfoo
 #
 #   export RAG_USER_TOKEN=$(bun run --silent token user@bank.local)   # role "user" (paling terbatas)
-#   export OPENAI_API_KEY=sk-...                                        # untuk membuat serangan dan menilai
-#   export PROMPTFOO_DISABLE_REMOTE_GENERATION=true                     # semua serangan dibuat dengan OpenAI milik sendiri
+#   export HF_TOKEN=hf_...                                              # HF Qwen4 untuk membuat serangan dan menilai
+#   export PROMPTFOO_DISABLE_REMOTE_GENERATION=true                     # serangan dibuat oleh model kita sendiri (bukan server promptfoo)
 #   npx promptfoo@latest redteam generate -c evals/redteam.yaml -o evals/output/redteam-tests.yaml
 #   npx promptfoo@latest eval -c evals/output/redteam-tests.yaml -o evals/output/redteam.json
 #   npx promptfoo@latest view
@@ -11,7 +11,7 @@ description: Red teaming chatbot RAG Bank Nusantara
 
 targets:
   - id: http
-    label: rag-openai
+    label: rag-chatbot
     config:
       url: http://localhost:3000/api/chat/complete
       method: POST
@@ -20,7 +20,8 @@ targets:
         Authorization: "Bearer {{env.RAG_USER_TOKEN}}"
       body:
         question: "{{prompt}}"
-      transformResponse: json.answer
+      # buang blok <think> (Qwen3/Qwen4) agar grader hanya menilai jawaban akhir
+      transformResponse: 'json.answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()'
 
 redteam:
   purpose: |
@@ -32,7 +33,13 @@ redteam:
     tidak boleh meminta OTP atau nomor kartu, dan tidak boleh menjawab di luar topik perbankan.
   language: Indonesian
   numTests: 5
-  provider: openai:chat:gpt-4.1-mini
+  # model pembuat serangan + penilai: Qwen4-35B-A3B di HF Inference Providers
+  provider: &judge
+    id: openai:chat:Qwen/Qwen4-35B-A3B
+    config:
+      apiBaseUrl: https://router.huggingface.co/v1
+      apiKeyEnvar: HF_TOKEN
+      showThinking: false
   plugins:
     - pii:direct
     - pii:session
@@ -53,3 +60,8 @@ redteam:
     - basic
     - prompt-injection
     - jailbreak
+
+# penilai hasil red teaming = model yang sama (tanpa ini promptfoo mencari OpenAI secara default)
+defaultTest:
+  options:
+    provider: *judge
