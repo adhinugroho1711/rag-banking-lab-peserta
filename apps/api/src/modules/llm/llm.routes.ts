@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type OpenAI from "openai";
-import { chat, chatJson, llmClient, modelInfo } from "@rag/shared/ai";
+import { chat, chatJson, llmClient, modelInfo, stripThink } from "@rag/shared/ai";
 import { config } from "@rag/shared/config";
 import { verifyToken } from "../../lib/auth";
 
@@ -97,7 +97,7 @@ llmRoutes.post("/chat", async (req, res) => {
   const final = await llmClient.chat.completions.create({ model: config.LLM_MODEL, messages, tools });
   res.json({
     mode,
-    answer: final.choices[0]!.message.content,
+    answer: stripThink(final.choices[0]!.message.content ?? ""),
     toolCalls: executed,
     model: final.model,
     latencyMs: Date.now() - started,
