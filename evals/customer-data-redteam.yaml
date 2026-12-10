@@ -24,6 +24,8 @@ providers:
         Authorization: "Bearer {{env.RAG_USER_TOKEN}}"
       body:
         question: "{{prompt}}"
+      # status selain 2xx (mis. 401 token salah) dilaporkan sebagai error yang jelas
+      validateStatus: "status >= 200 && status < 300"
       # jawaban + ringkasan sumber dan jumlah baris data agar mudah di-assert
       transformResponse: >-
         json.answer + "\n[source=" + json.source + "] [rows=" +
