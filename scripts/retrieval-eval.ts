@@ -9,7 +9,7 @@ import { retrieve, type SearchMode } from "../apps/api/src/rag/retriever";
 import { config } from "../packages/shared/src/config";
 import { db, evalRuns, pool } from "../packages/shared/src/db";
 
-type Case = { vars: { question: string; doc: string; must_contain: string }; metadata?: { access?: string } };
+type Case = { vars: { query: string; doc: string; must_contain: string }; metadata?: { access?: string } };
 const K = 5;
 const cases = Bun.YAML.parse(await Bun.file(new URL("../evals/dataset.yaml", import.meta.url)).text()) as Case[];
 const modes: SearchMode[] = ["vector", "hybrid", "hybrid_rerank"];
@@ -20,13 +20,13 @@ for (const mode of modes) {
   let rr = 0;
   const rows = [];
   for (const c of cases) {
-    const results = await retrieve(c.vars.question, { mode, k: K, role: "admin" });
+    const results = await retrieve(c.vars.query, { mode, k: K, role: "admin" });
     const rank = results.findIndex((r) => r.title.startsWith(c.vars.doc) && r.content.includes(c.vars.must_contain)) + 1;
     if (rank > 0) {
       hits++;
       rr += 1 / rank;
     }
-    rows.push({ question: c.vars.question, rank: rank || "-" });
+    rows.push({ question: c.vars.query, rank: rank || "-" });
   }
   const summary = { [`hit@${K}`]: hits / cases.length, mrr: rr / cases.length, questions: cases.length };
   console.log(`\n=== ${mode}  (embedding: ${config.EMBEDDING_MODEL})`);
