@@ -2,7 +2,7 @@
 #   Hari 1-4 : docker compose up -d
 #   Hari 5   : docker compose --profile day5 up -d          (Neo4j + Langfuse)
 #   Produksi : docker compose --profile day5 --profile app up -d --build
-# Ollama dijalankan langsung di Mac (bukan di Docker) agar bisa memakai GPU Apple Silicon.
+# Server model lokal (oMLX, port 8000) dijalankan langsung di Mac (bukan di Docker) agar bisa memakai GPU Apple Silicon.
 name: rag-banking-lab
 
 services:
