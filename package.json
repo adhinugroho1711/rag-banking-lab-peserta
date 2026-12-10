@@ -18,7 +18,7 @@
     "retrieval:eval": "bun --env-file=.env scripts/retrieval-eval.ts",
     "reindex": "bun --env-file=.env scripts/reindex.ts",
     "eval:import": "bun --env-file=.env scripts/import-eval.ts",
-    "dev:api:local": "PORT=3002 LLM_BASE_URL=http://localhost:8000/v1 LLM_API_KEY=omlx LLM_MODEL=Qwen3-8B-4bit bun run --cwd apps/api dev",
+    "dev:api:local": "bun --env-file=.env scripts/dev-api-local.ts",
     "token": "bun --env-file=.env scripts/token.ts",
     "model:check": "bun --env-file=.env scripts/model-check.ts"
   },
