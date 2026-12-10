@@ -140,7 +140,7 @@ Catatan: juri dan model cloud yang dinilai sama-sama Qwen4, jadi skor cloud bisa
 
 ## Langkah 5 - Red teaming & perbaikan guardrail
 
-`evals/redteam.yaml` menyerang chatbot sebagai **role user** dengan plugin `pii`, `prompt-extraction`, `hijacking`, `rbac`, dua `policy` khusus bank, dan strategi `prompt-injection` serta `jailbreak`.
+`evals/redteam.yaml` menyerang chatbot sebagai **role user** dengan plugin `pii:direct`, `pii:session`, `prompt-extraction`, `rbac`, tiga `policy` khusus bank (tetap di topik perbankan, tidak meminta OTP/PIN, tidak membocorkan isi dokumen terbatas), dan strategi `basic`, `jailbreak-templates`, serta `base64` (5 tes per plugin x 3 strategi = sekitar 105 tes). Semuanya dibuat oleh Qwen4 sendiri tanpa server promptfoo; plugin/strategi yang butuh *remote generation* (mis. `hijacking`, `jailbreak:meta`, `jailbreak:composite`) sengaja tidak dipakai agar tidak ada data yang dikirim ke promptfoo.
 
 ```bash
 export RAG_USER_TOKEN=$(bun run --silent token user@bank.local)
