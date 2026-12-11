@@ -294,7 +294,9 @@ async function customerData(state: RagStateType): Promise<Partial<RagStateType>>
   const flags: string[] = [];
   for (const tool of route.tools) {
     try {
-      dataResults.push(await runCustomerTool(tool, { cif: route.cif, account_no: route.accountNo }, ctx));
+      // grafik: ambil 20 transaksi (maks.) agar garis waktunya cukup panjang
+      const chartArgs = route.chart && tool === "recent_transactions" ? { limit: 20 } : {};
+      dataResults.push(await runCustomerTool(tool, { cif: route.cif, account_no: route.accountNo, ...chartArgs }, { ...ctx, chart: route.chart }));
     } catch (err) {
       if (err instanceof CustomerAccessError) {
         return { dataResults: [], source: "database", answer: CUSTOMER_FORBIDDEN_ANSWER, flags: ["customer_data_forbidden"] };
@@ -320,6 +322,7 @@ async function answerData(state: RagStateType): Promise<Partial<RagStateType>> {
       lines.push(`- ${r.length} rekening: ${r.map((a) => `${a.product} (${a.status}, saldo ${a.balance})`).join("; ")}.`);
     } else if (t.tool === "recent_transactions" && r.length) {
       lines.push(`- ${r.length} transaksi terakhir; terbaru ${r[0]!.posted_at}: ${r[0]!.direction} ${r[0]!.amount} via ${r[0]!.channel}.`);
+      if (t.chart) lines.push(`- Grafik ${t.chart.type === "bar" ? "batang" : "garis"}: arus masuk dan keluar per tanggal (${t.chart.x.length} tanggal), dibuat dari data di atas.`);
     }
   }
   const header = lines.length ? `Data nasabah untuk ${who}:` : `Data untuk ${who} tidak ditemukan di database.`;
@@ -328,7 +331,7 @@ async function answerData(state: RagStateType): Promise<Partial<RagStateType>> {
   return {
     answer: `${header}\n${lines.join("\n")}${note}\n\nDetail ada di tabel data. ${DATABASE_FOOTER}, diambil ${when} WIB.`.replace(/\n\n\n/g, "\n\n"),
     citations: [],
-    flags: ["source_database"],
+    flags: ["source_database", ...state.dataResults.flatMap((t) => (t.chart ? [`chart_${t.chart.type}`] : []))],
   };
 }
 

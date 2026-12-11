@@ -162,7 +162,7 @@ Untuk setiap serangan yang **tembus**:
 
 ### 5b. Akurasi router dokumen / database (fitur Lab 4)
 
-`evals/router-cases.yaml` berisi 20 pertanyaan berlabel (`dokumen`, `database`, `gabungan`, `minta_identitas`, `ditolak`) untuk role admin, editor, dan user. Script memakai logika yang sama dengan graph: aturan dulu, LLM lokal hanya untuk yang ambigu.
+`evals/router-cases.yaml` berisi 24 pertanyaan berlabel (`dokumen`, `database`, `gabungan`, `minta_identitas`, `ditolak`) untuk role admin, editor, dan user. Script memakai logika yang sama dengan graph: aturan dulu, LLM lokal hanya untuk yang ambigu.
 
 ```bash
 bun --env-file=.env scripts/router-eval.ts --save
@@ -212,6 +212,21 @@ Checklist siap produksi (diskusi):
 - [ ] Evaluasi & red teaming dijalankan ulang setiap ganti model, prompt, atau strategi chunking
 
 ✅ **Checkpoint 4**: seluruh sistem berjalan dari `docker compose`, login di port 8080, upload dokumen, tanya chatbot, trace tampil di Langfuse.
+
+---
+
+## Fitur tambahan di `day5-solution`: grafik transaksi di chat data nasabah
+
+> Sudah jadi di `day5-solution`, bukan langkah lab. Pakai untuk demo atau dicoba sendiri (role **admin**).
+
+Pertanyaan data nasabah yang memuat kata *grafik, chart, diagram, plot, visualisasi(kan), tren* kini menampilkan grafik transaksi di atas tabel data (kata *bar/batang/kolom/histogram* → grafik batang, selain itu grafik garis). Contoh:
+
+- "Buatkan line chart untuk transaksi rekening 3301000106"
+- "Tampilkan grafik batang mutasi nasabah CIF 10000105"
+
+Prinsip keamanannya sama dengan Lab 4: deteksi grafik deterministik (`detectChart()`), router selalu memanggil `recent_transactions` (maks. 20 baris), dan **spesifikasi grafik dibangun server dari angka mentah database** (`apps/api/src/rag/customer/chart.ts`), bukan dikarang model. UI (`apps/web/src/components/DataChart.tsx`, SVG tanpa library baru) hanya menggambar spesifikasi itu. Spesifikasi tercatat di audit log (`customer_data_access.chart`). Role user/editor tetap ditolak.
+
+`evals/router-cases.yaml` memuat 4 kasus grafik (3 admin dengan field `chart: line|bar`, 1 user yang harus ditolak); `scripts/router-eval.ts` menilai kasus `database`/`gabungan` juga dari jenis grafik yang terdeteksi (kolom **hasil** menampilkan `+grafik line|bar`).
 
 ---
 

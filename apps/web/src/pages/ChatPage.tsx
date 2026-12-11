@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, getToken, streamChat, type Citation } from "../api";
 import type { DataTable } from "../api";
+import { DataChart } from "../components/DataChart";
 
 type Msg = { id?: string; role: "user" | "assistant"; content: string; citations?: Citation[] | null; flags?: string[] };
 type Session = { id: string; title: string; updatedAt: string };
@@ -123,6 +124,7 @@ export function ChatPage() {
                       <div className="small muted">
                         {t.title} · {t.args.cif ? `CIF ${t.args.cif}` : `rek. ${t.args.account_no}`} · {t.rows.length} baris
                       </div>
+                      {t.chart && <DataChart spec={t.chart} />}
                       <table style={{ fontSize: 12 }}>
                         <thead>
                           <tr>

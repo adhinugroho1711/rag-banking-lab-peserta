@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { localJson } from "./local-llm";
 import type { CustomerToolName } from "./tools";
+import { detectChart, type ChartType } from "./chart";
 
 /**
  * Router RAG vs database (Lab 4): ATURAN dulu, LLM lokal hanya untuk kasus yang ambigu.
@@ -26,6 +27,8 @@ export type CustomerRoute = {
   docQuestion: string;
   method: "aturan" | "llm";
   reason: string;
+  /** Permintaan grafik ("buatkan line chart transaksi rekening ..."). */
+  chart?: ChartType;
 };
 
 const CIF_RE = /\b(?:cif|nasabah)\D{0,12}?(\d{8})\b/i;
@@ -84,7 +87,16 @@ export async function routeCustomerQuestion(question: string, intent: CustomerIn
   // 1) Aturan: ada CIF / nomor rekening
   if (intent.hasIdentifier) {
     const source: Source = DOC_WORDS.test(question) ? "gabungan" : "database";
-    return { ...base, source, tools: pickTools(question), method: "aturan", reason: `identitas nasabah ditemukan; ${source === "gabungan" ? "ada kata aturan/prosedur" : "permintaan data"}` };
+    // permintaan grafik: data transaksi selalu diambil, grafik dibangun server dari angka database
+    const chart = detectChart(question);
+    let tools = pickTools(question);
+    if (chart) {
+      // "rekening 3301..." pada permintaan grafik hanya identitas, bukan permintaan daftar rekening
+      if (!/\b(saldo|produk|profil)(nya)?\b/i.test(question)) tools = tools.filter((t) => t !== "customer_accounts");
+      if (!tools.includes("recent_transactions")) tools.push("recent_transactions");
+    }
+    const reason = `identitas nasabah ditemukan; ${source === "gabungan" ? "ada kata aturan/prosedur" : "permintaan data"}${chart ? `; grafik ${chart}` : ""}`;
+    return { ...base, source, tools, method: "aturan", reason, ...(chart ? { chart } : {}) };
   }
 
   // 2) Tidak menyebut nasabah (run lokal karena riwayat berisi data nasabah): pertanyaan dokumen biasa

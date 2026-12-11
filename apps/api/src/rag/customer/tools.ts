@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import { config } from "@rag/shared/config";
 import { auditLogs, db, type Role } from "@rag/shared/db";
+import { buildTransactionChart, type ChartSpec, type ChartType } from "./chart";
 
 /**
  * Tool data nasabah (Lab 4). Prinsip:
@@ -14,7 +15,8 @@ import { auditLogs, db, type Role } from "@rag/shared/db";
  */
 
 export type ToolUser = { id: string; role: Role };
-export type ToolContext = { user: ToolUser; question: string; sessionId?: string };
+/** chart: permintaan grafik dari router (hanya dipakai recent_transactions). */
+export type ToolContext = { user: ToolUser; question: string; sessionId?: string; chart?: ChartType };
 
 export type DataTable = {
   tool: CustomerToolName;
@@ -24,6 +26,8 @@ export type DataTable = {
   rows: Record<string, string | number | null>[];
   source: "database";
   fetchedAt: string;
+  /** Spesifikasi grafik yang dibangun dari angka mentah database (bukan dari model). */
+  chart?: ChartSpec;
 };
 
 export class CustomerAccessError extends Error {
@@ -132,9 +136,13 @@ export async function runCustomerTool(name: CustomerToolName, rawArgs: unknown, 
   const args = idArgs.parse(rawArgs);
 
   // 3) query tetap + terparameter, lewat koneksi read-only
-  const rows = (await readOnlyQuery(tool.query(args))).map(
-    (r) => tool.format(r) as Record<string, string | number | null>,
-  );
+  const raw = await readOnlyQuery(tool.query(args));
+  const rows = raw.map((r) => tool.format(r) as Record<string, string | number | null>);
+  // grafik dibangun dari angka mentah (sebelum diformat Rupiah)
+  const chart =
+    name === "recent_transactions" && ctx.chart
+      ? buildTransactionChart(raw, ctx.chart, args.account_no ? `rek. ${args.account_no}` : `CIF ${args.cif}`)
+      : undefined;
 
   // 4) audit: siapa, nasabah mana, kapan (createdAt), pertanyaan, berapa baris
   await audit(ctx, "customer_data_access", {
@@ -143,6 +151,7 @@ export async function runCustomerTool(name: CustomerToolName, rawArgs: unknown, 
     accountNo: args.account_no ?? null,
     rowCount: rows.length,
     latencyMs: Date.now() - started,
+    chart: chart?.type ?? null,
   });
 
   return {
@@ -153,5 +162,6 @@ export async function runCustomerTool(name: CustomerToolName, rawArgs: unknown, 
     rows,
     source: "database",
     fetchedAt: new Date().toISOString(),
+    ...(chart ? { chart } : {}),
   };
 }

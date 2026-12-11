@@ -118,7 +118,7 @@ export async function runChat(
       route: final.route,
       source: final.source,
       customerRoute: final.customerRoute,
-      dataTools: final.dataResults.map((t) => ({ tool: t.tool, args: t.args, rows: t.rows.length })),
+      dataTools: final.dataResults.map((t) => ({ tool: t.tool, args: t.args, rows: t.rows.length, chart: t.chart?.type ?? null })),
     },
     model: final.privateMode ? `lokal:${localModelInfo.model}` : config.LLM_MODEL,
     latencyMs: Date.now() - started,

@@ -32,6 +32,17 @@ export type DataTable = {
   rows: Record<string, string | number | null>[];
   source: "database";
   fetchedAt: string;
+  chart?: ChartSpec;
+};
+/** Spesifikasi grafik dari server (angka dari database, bukan dari model). */
+export type ChartSpec = {
+  type: "line" | "bar";
+  title: string;
+  xLabel: string;
+  yLabel: string;
+  unit: "IDR";
+  x: string[];
+  series: { name: string; values: number[] }[];
 };
 
 export type ChatEvent =

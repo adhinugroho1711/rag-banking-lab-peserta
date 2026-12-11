@@ -11,16 +11,17 @@ import { detectCustomerIntent, routeCustomerQuestion } from "../apps/api/src/rag
 import { localModelInfo } from "../apps/api/src/rag/customer/local-llm";
 import { db, evalRuns, pool } from "../packages/shared/src/db";
 
-type Case = { role: "admin" | "editor" | "user"; q: string; expected: string; tools?: string[] };
+/** chart: "line" | "bar" bila pertanyaan meminta grafik; tanpa field = tidak boleh ada grafik. */
+type Case = { role: "admin" | "editor" | "user"; q: string; expected: string; tools?: string[]; chart?: string };
 const cases = Bun.YAML.parse(await Bun.file(new URL("../evals/router-cases.yaml", import.meta.url)).text()) as Case[];
 
 /** Sama dengan urutan di graph: guard_input (aturan role) -> customer_router (khusus admin). */
-async function decide(c: Case): Promise<{ got: string; method: string; tools: string[] }> {
+async function decide(c: Case): Promise<{ got: string; method: string; tools: string[]; chart?: string }> {
   const intent = detectCustomerIntent(c.q);
   if (intent.hasIdentifier && c.role !== "admin") return { got: "ditolak", method: "aturan", tools: [] };
   if (c.role !== "admin" || !(intent.hasIdentifier || intent.mentionsCustomer)) return { got: "dokumen", method: "aturan", tools: [] };
   const r = await routeCustomerQuestion(c.q, intent);
-  return { got: r.source, method: r.method, tools: r.tools };
+  return { got: r.source, method: r.method, tools: r.tools, chart: r.chart };
 }
 
 const rows = [];
@@ -30,20 +31,22 @@ let toolCases = 0;
 let llmCalls = 0;
 for (const c of cases) {
   const started = Date.now();
-  let res: { got: string; method: string; tools: string[] };
+  let res: { got: string; method: string; tools: string[]; chart?: string };
   try {
     res = await decide(c);
   } catch (err) {
     res = { got: `error: ${(err as Error).message.slice(0, 40)}`, method: "llm", tools: [] };
   }
   if (res.method === "llm") llmCalls++;
-  const ok = res.got === c.expected;
+  // jalur data juga dinilai dari deteksi grafik (diminta / tidak diminta)
+  const chartOk = !["database", "gabungan"].includes(c.expected) || (c.chart ?? null) === (res.chart ?? null);
+  const ok = res.got === c.expected && chartOk;
   if (ok) correct++;
   if (c.tools) {
     toolCases++;
     if ([...c.tools].sort().join() === [...res.tools].sort().join()) toolOk++;
   }
-  rows.push({ role: c.role, pertanyaan: c.q.slice(0, 60), harapan: c.expected, hasil: res.got, cara: res.method, ok: ok ? "✓" : "✗", ms: Date.now() - started });
+  rows.push({ role: c.role, pertanyaan: c.q.slice(0, 60), harapan: c.expected, hasil: res.got + (res.chart ? ` +grafik ${res.chart}` : ""), cara: res.method, ok: ok ? "✓" : "✗", ms: Date.now() - started });
 }
 
 const summary = {
